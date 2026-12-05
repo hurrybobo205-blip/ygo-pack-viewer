@@ -160,12 +160,24 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
 </header>
 
 <div id="app"></div>
+<div class="modal" id="appModal">
+  <div class="modal-box">
+    <div class="modal-ttl" id="appModalTitle">发现新版本</div>
+    <div class="modal-tip" id="appModalBody"></div>
+    <div class="modal-row">
+      <button id="appDl" class="primary">下载并安装</button>
+      <button id="appLater">稍后</button>
+    </div>
+    <div class="modal-note" id="appNote"></div>
+  </div>
+</div>
 <div class="modal" id="modal">
   <div class="modal-box">
     <div class="modal-ttl">检查更新</div>
     <div class="modal-tip">App 自己联网检查新卡包：发现更新会直接下载并替换本地数据，不需要电脑或其他操作。</div>
     <div class="modal-row">
-      <button id="srvSave" class="primary">立即检查</button>
+      <button id="srvSave" class="primary">检查数据更新</button>
+      <button id="srvApp">检查 App 更新</button>
       <button id="srvClose">关闭</button>
     </div>
     <div class="modal-note" id="srvNote"></div>
@@ -1132,6 +1144,67 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     }
     window.open(u, "_blank");
   }
+  var APP_VER = (BUILD.ver || "0");
+  var REL_API = "https://api.github.com/repos/hurrybobo205-blip/ygo-pack-viewer/releases/latest";
+  var appRel = null;
+
+  function verNum(v) {
+    return String(v || "").replace(/^v/i, "").split(".").map(function (x) { return parseInt(x, 10) || 0; });
+  }
+  function verCmp(a, b) {
+    var x = verNum(a), y = verNum(b), n = Math.max(x.length, y.length);
+    for (var i = 0; i < n; i++) {
+      var d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+  function showAppUpdate(tag, body, page) {
+    document.getElementById("appModalTitle").textContent = "发现新版本 " + tag + "（当前 v" + APP_VER + "）";
+    document.getElementById("appModalBody").textContent = (body || "有新版本可用").slice(0, 1200);
+    document.getElementById("appNote").textContent = "";
+    document.getElementById("appModal").className = "modal on";
+    document.getElementById("appDl").onclick = function () {
+      if (!BRIDGE || !BRIDGE.downloadApk) { openUrl(page); return; }
+      var asset = "";
+      (appRel && appRel.assets ? appRel.assets : []).forEach(function (a) {
+        if (/\.apk$/i.test(a.name)) asset = a.browser_download_url;
+      });
+      if (!asset) { openUrl(page); return; }
+      var note = document.getElementById("appNote");
+      note.textContent = "正在下载（约 1.5 MB）…";
+      setTimeout(function () {
+        var p = "";
+        try { p = BRIDGE.downloadApk(asset) || ""; } catch (e) { p = ""; }
+        if (!p) { note.textContent = "下载失败，请到 Release 页面手动下载"; return; }
+        note.textContent = "下载完成，正在打开安装器…";
+        var ok = false;
+        try { ok = BRIDGE.installApk(p); } catch (e) { ok = false; }
+        if (!ok) note.textContent = "无法自动安装：请在系统设置里允许「安装未知应用」后重试";
+      }, 80);
+    };
+  }
+  function checkAppUpdate(manual) {
+    var txt = "数据 " + UPDATED + " · 检查 App 版本…";
+    setStatus(txt);
+    var get = (BRIDGE && BRIDGE.httpGet) ? nativeGet : proxyGet;
+    get(REL_API).then(function (raw) {
+      var j = JSON.parse(raw);
+      appRel = j;
+      var tag = String(j.tag_name || "");
+      if (tag && verCmp(tag, APP_VER) > 0) {
+        setStatus("数据 " + UPDATED + " · 有新版本 " + tag, "ok");
+        showAppUpdate(tag, j.body || "", j.html_url || "");
+      } else {
+        setStatus("数据 " + UPDATED + " · App 已是最新 v" + APP_VER, "ok");
+        if (manual) toast("已是最新版本 v" + APP_VER);
+      }
+    }).catch(function () {
+      setStatus("数据 " + UPDATED + " · App 版本检查失败", "warn");
+      if (manual) toast("检查失败：网络或 GitHub 不可达");
+    });
+  }
+
   function renderNews() {
     var list = DATA.news || [];
     var el = document.getElementById("app");
@@ -1162,6 +1235,13 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
 
   document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
   document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
+  document.getElementById("srvApp").addEventListener("click", function () { closeUpdateDialog(); checkAppUpdate(true); });
+  document.getElementById("appLater").addEventListener("click", function () {
+    document.getElementById("appModal").className = "modal";
+  });
+  document.getElementById("appModal").addEventListener("click", function (e) {
+    if (e.target && e.target.id === "appModal") document.getElementById("appModal").className = "modal";
+  });
   document.getElementById("app").addEventListener("click", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -1187,6 +1267,13 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     });
   }
   checkUpdate();
+  try {
+    var lastApp = parseInt(localStorage.getItem("ygo.appCheck") || "0", 10) || 0;
+    if (Date.now() - lastApp > 6 * 3600 * 1000) {
+      localStorage.setItem("ygo.appCheck", String(Date.now()));
+      setTimeout(function () { checkAppUpdate(false); }, 4000);
+    }
+  } catch (e) { }
   setInterval(function () { checkUpdate(); }, 30 * 60 * 1000);
   window.__ygoResume = function () { checkUpdate(); };
 })();
