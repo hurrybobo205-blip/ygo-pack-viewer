@@ -24,11 +24,12 @@ a{color:var(--accent);text-decoration:none}
 /* ---------- 顶栏 ---------- */
 .bar{background:linear-gradient(135deg,#16233d,#2a4477);color:#fff;padding:12px 14px 10px;padding-top:calc(12px + env(safe-area-inset-top))}
 .bar-main{display:flex;align-items:center;gap:10px}
+.bar-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:9px}
 .logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:12px;
   background:linear-gradient(135deg,#f0c96a,#c99a2e);color:#231a05}
-.ttl{font-size:16px;font-weight:700;letter-spacing:.3px;flex:1}
+.ttl{font-size:16px;font-weight:700;letter-spacing:.3px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ttl small{font-weight:500;font-size:11px;color:#c7d3ea;margin-left:4px}
-.tabbtn{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:7px 14px;font-size:13px}
+.tabbtn{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:7px 0;font-size:13px;text-align:center}
 .tabbtn.on{background:#fff;color:#16233d;border-color:#fff;font-weight:600}
 .status{margin-top:7px;font-size:11.5px;color:#b9c6de;display:flex;align-items:center;gap:6px}
 .status .dot{width:6px;height:6px;border-radius:50%;background:#7ee0a8;display:inline-block}
@@ -200,6 +201,8 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   <div class="bar-main">
     <div class="logo">YGO</div>
     <div class="ttl">卡包查询 <small>手机版</small></div>
+  </div>
+  <div class="bar-tabs">
     <button class="tabbtn" id="btnNews">新闻</button>
     <button class="tabbtn" id="btnSettings">设置</button>
     <button class="tabbtn" id="btnUpdate">更新</button>
@@ -1407,7 +1410,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   function applyLine(id) {
     if (id === "custom") {
       var row = document.getElementById("customRow");
-      row.style.display = "flex";
+      if (row) row.style.display = "flex";
       try { document.getElementById("lineCustom").value = getLine().indexOf("custom:") === 0 ? getLine().slice(7) : ""; } catch (e) { }
       return;
     }
@@ -1442,7 +1445,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
         '<div class="set-row" id="customRow" style="display:none">' +
           '<input id="lineCustom" type="url" placeholder="https://your-proxy.com/" ' +
             'style="flex:1;border:1px solid #dfe4ec;border-radius:10px;padding:9px 11px;font-size:13px">' +
-          '<button id="lineSave" style="border:1px solid #dfe4ec;background:#fff;border-radius:10px;padding:9px 12px;font-size:13px">保存</button>' +
+          '<button id="lineSave" data-save-line="1" style="border:1px solid #dfe4ec;background:#fff;border-radius:10px;padding:9px 12px;font-size:13px">保存</button>' +
         "</div>" +
         '<div class="set-sec">GitHub</div>' +
         setRow("🐙", "项目主页", "ygo-pack-viewer", GH_REPO, "") +
@@ -1488,9 +1491,12 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
   document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
   document.getElementById("btnSettings").addEventListener("click", function () { location.hash = "settings"; });
-  document.getElementById("lineSave").addEventListener("click", function () {
+  document.getElementById("app").addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (!t.closest("[data-save-line]")) return;
     var v = "";
-    try { v = document.getElementById("lineCustom").value.trim(); } catch (e) { v = ""; }
+    try { v = document.getElementById("lineCustom").value.trim(); } catch (e2) { v = ""; }
     if (v && v.indexOf("http") !== 0) v = "https://" + v;
     if (v && v.slice(-1) !== "/") v += "/";
     if (!v) { toast("请填镜像前缀，例如 https://gh-proxy.com/"); return; }
