@@ -1,3 +1,40 @@
+# YGO 卡包查询器（标号版）
+
+按社区惯用的**标号**（1307、TCG1401、SP23、26PP、CH01 …）浏览游戏王 OCG / TCG 卡包与卡片的开源工具：下拉选包 → 卡图方阵 → 点卡看详情，支持单卡查询、罕贵度筛选、CSV 导出、数据自动更新，另带安卓 App 打包脚本。
+
+## 特性
+
+- **按标号查包**：OCG 按「第 13 期 … 第 6 期 + SP 组卡包 + PP/DP/CP/AC 等周边包」分组，TCG 按「TCG 第 14 期 … + TCG 其他商品」分组
+- **收盘中数据**：355 个卡包、12,100+ 张卡，含罕贵度
+- **单卡查询**：中文 / 日文 / 英文名、密码、卡号；本地没有自动联机查百鸽
+- **官方新闻**：抓取 KONAMI CARD NEWS，标题与摘要机器翻译
+- **自动更新**：桌面端一键刷新；APK 内可自更新数据
+- **App 内升级**：启动后检查 GitHub 最新 Release，有新版本可一键下载 APK 并调起安装器
+- **单文件产物**：生成一个 HTML（数据内嵌），双击即用
+
+## 快速开始
+
+`ash
+pip install lxml
+python tools/update.py          # 首次：抓数据 + 生成 HTML
+python tools/update.py --quick  # 之后：快很多
+`
+
+- 桌面端：双击 启动查询器（自动更新）.bat（Windows）
+- 手机浏览器：python tools/serve.py，按提示访问局域网地址
+- 安卓 App：需要 Android build-tools 与 JDK；python tools/apk_build.py
+
+## 数据来源与版权
+
+- 卡名、罕贵度：KONAMI 官方卡片数据库（db.yugioh-card.com）公开卡包页
+- 中文名、效果文本、卡图 CDN：百鸽（ygocdb.com）
+- 新闻：KONAMI 官方站（yu-gi-oh.jp），译文由 Google 翻译接口生成
+
+**本仓库不包含抓取到的卡片数据**（	ools/raw/、生成的 *.html、*.apk 已在 .gitignore 中），
+数据由使用者在本地运行脚本获取。游戏王相关名称与卡片版权归 KONAMI / 集英社所有，本项目仅用于个人查询与学习。
+
+---
+
 # 游戏王卡包 / 单卡查询器（标号版）
 
 双击 **`游戏王卡包查询器.html`** 打开（单文件、离线）。想自动更新就用 **`启动查询器（自动更新）.bat`**。
