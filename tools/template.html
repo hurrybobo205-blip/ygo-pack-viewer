@@ -166,6 +166,15 @@ footer b{color:#5b667a;font-weight:600}
   .newsitem .t { font-size: 15px; font-weight: 600; color: #111827; line-height: 1.5; }
   .newsitem .s { font-size: 13px; color: #4b5563; margin-top: 8px; line-height: 1.6; }
   .newsitem .j { font-size: 12px; color: #b0b7c3; margin-top: 8px; line-height: 1.5; }
+
+  .setwrap { max-width: 760px; margin: 0 auto; padding: 24px 0 48px; }
+  .setsec { font-size: 12px; font-weight: 700; color: #6b7280; padding: 18px 6px 8px; }
+  .setrow { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #e5e7eb;
+    border-radius: 12px; padding: 14px 16px; margin-bottom: 8px; }
+  .setrow.link { cursor: pointer; }
+  .setrow.link:hover { border-color: #c7d2fe; box-shadow: 0 2px 8px rgba(16,24,40,.06); }
+  .setrow .k { font-size: 14px; color: #111827; }
+  .setrow .v { margin-left: auto; font-size: 13px; color: #9ca3af; word-break: break-all; }
 </style>
 </head>
 <body>
@@ -186,6 +195,7 @@ footer b{color:#5b667a;font-weight:600}
       <button data-nav="packs" id="tabPacks">卡包</button>
       <button data-nav="cards" id="tabCards">单卡查询</button>
       <button data-nav="news" id="tabNews">新闻</button>
+      <button data-nav="settings" id="tabSettings">设置</button>
     </nav>
   </div>
 </header>
@@ -787,6 +797,25 @@ footer b{color:#5b667a;font-weight:600}
   /* ---------------- router ---------------- */
   var curHash = "", prevHash = "", lastPack = null, pendingScroll = null;
 
+  var GH_REPO = "https://github.com/hurrybobo205-blip/ygo-pack-viewer";
+  function renderSettings() {
+    var el = document.getElementById("app");
+    el.innerHTML = '<div class="setwrap">' +
+      '<div class="setsec">数据</div>' +
+      '<div class="setrow"><span class="k">数据日期</span><span class="v">' + esc(UPDATED) + "</span></div>" +
+      '<div class="setrow"><span class="k">收录规模</span><span class="v">' + PACKS.length + " 个卡包 / " + CARDS.length + " 张卡</span></div>" +
+      '<div class="setsec">GitHub</div>' +
+      '<div class="setrow link" data-url="' + GH_REPO + '"><span class="k">🐙 项目主页</span><span class="v">ygo-pack-viewer</span></div>' +
+      '<div class="setrow link" data-url="' + GH_REPO + '/releases"><span class="k">⬇️ 版本发布 / APK 下载</span><span class="v">Releases</span></div>' +
+      '<div class="setrow link" data-url="' + GH_REPO + '/blob/main/CHANGELOG.md"><span class="k">📝 更新日志</span><span class="v">CHANGELOG.md</span></div>' +
+      '<div class="setrow link" data-url="' + GH_REPO + '/stargazers"><span class="k">⭐ 给它点个 Star</span><span class="v">GitHub</span></div>' +
+      '<div class="setsec">关于</div>' +
+      '<div class="setrow"><span class="k" style="line-height:1.7;color:#4b5563;font-size:13px">' +
+        "数据来源：KONAMI 官方卡片数据库（卡包 / 罕贵度）、百鸽 ygocdb.com（中文名 / 效果 / 卡图）、KONAMI CARD NEWS（新闻，机器翻译）。<br>" +
+        "游戏王相关名称与卡片版权归 KONAMI / 集英社所有，本工具仅供个人查询使用。</span></div>" +
+      "</div>";
+  }
+
   function renderNews() {
     var list = DATA.news || [];
     var el = document.getElementById("app");
@@ -814,6 +843,7 @@ footer b{color:#5b667a;font-weight:600}
     if (/^card-/i.test(h)) { nav("cards"); renderCard(h.replace(/^card-/i, "")); return; }
     if (h.toLowerCase() === "cards") { nav("cards"); renderCards(); return; }
     if (h.toLowerCase() === "news") { nav("news"); renderNews(); return; }
+    if (h.toLowerCase() === "settings") { nav("settings"); renderSettings(); return; }
     var p = h ? (byId[h.toUpperCase()] || resolvePack(h)) : savedPack();
     if (!p) p = savedPack();
     lastPack = p;
