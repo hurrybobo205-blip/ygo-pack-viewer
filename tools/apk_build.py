@@ -98,7 +98,9 @@ def main():
     classes = os.path.join(OUT, "classes")
     run([JAVAC, "-encoding", "UTF-8", "-source", "8", "-target", "8",
          "-classpath", ANDROID_JAR, "-d", classes,
-         os.path.join(APP, "java", "com", "ygo", "packviewer", "MainActivity.java")])
+         ] + [os.path.join(APP, "java", "com", "ygo", "packviewer", f)
+              for f in sorted(os.listdir(os.path.join(APP, "java", "com", "ygo", "packviewer")))
+              if f.endswith(".java")])
 
     # 5) dex（要包含内部类，例如 MainActivity）
     dex_dir = os.path.join(OUT, "dex")
