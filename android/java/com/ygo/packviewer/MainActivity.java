@@ -2,6 +2,7 @@ package com.ygo.packviewer;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.TextView;
@@ -261,6 +262,66 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void rescan() {
             startDiscovery();
+        }
+
+        /** 下载 APK 到 App 目录，返回本地路径（失败返回空串）。 */
+        @JavascriptInterface
+        public String downloadApk(String url) {
+            if (url == null || !url.startsWith("https://")) return "";
+            File dir = getExternalFilesDir(null);
+            if (dir == null) dir = getFilesDir();
+            File out = new File(dir, "update.apk");
+            HttpURLConnection c = null;
+            java.io.InputStream in = null;
+            java.io.FileOutputStream fos = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(20000);
+                c.setReadTimeout(120000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0");
+                c.setRequestProperty("Accept", "application/octet-stream");
+                if (c.getResponseCode() != 200) return "";
+                in = c.getInputStream();
+                fos = new java.io.FileOutputStream(out);
+                byte[] buf = new byte[65536];
+                int n;
+                long total = 0;
+                while ((n = in.read(buf)) > 0) {
+                    fos.write(buf, 0, n);
+                    total += n;
+                }
+                fos.flush();
+                if (total < 100000) return "";
+                return out.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            } finally {
+                try { if (fos != null) fos.close(); } catch (Exception e) { }
+                try { if (in != null) in.close(); } catch (Exception e) { }
+                if (c != null) c.disconnect();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean installApk(String path) {
+            try {
+                File dir = getExternalFilesDir(null);
+                if (dir == null) dir = getFilesDir();
+                File f = new File(path == null ? "" : path);
+                if (!f.exists()) return false;
+                if (f.getParentFile() == null) return false;
+                if (!f.getParentFile().getAbsolutePath().equals(dir.getAbsolutePath())) return false;
+                Uri uri = ApkProvider.uriFor(f.getName());
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
         }
 
         /** 用系统浏览器打开外部链接（新闻原文）。 */
