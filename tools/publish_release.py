@@ -5,6 +5,7 @@
   python publish_release.py --token ghp_xxx --tag v2.6 --notes CHANGELOG.md --apk x.apk --name "YGO 卡包查询器 v2.6"
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -74,7 +75,9 @@ def main():
         print("APK 不存在:", args.apk)
         return 2
 
-    body = notes_for(args.tag, args.notes)
+    data = open(args.apk, "rb").read()
+    sha = hashlib.sha256(data).hexdigest()
+    body = notes_for(args.tag, args.notes).rstrip() + "\n\nSHA256: " + sha
     title = args.name or ("YGO 卡包查询器 " + args.tag)
 
     st, rel = call("POST", f"{API}/repos/{args.repo}/releases", args.token, {
@@ -87,6 +90,7 @@ def main():
             print("Release 创建失败:", st, rel)
             return 3
         print("Release 已存在，更新资产")
+        call("PATCH", f"{API}/repos/{args.repo}/releases/{rid}", args.token, {"body": body, "name": title})
     elif st != 201:
         print("Release 创建失败:", st, rel)
         return 3
@@ -103,7 +107,6 @@ def main():
                 call("DELETE", f"{API}/repos/{args.repo}/releases/assets/{a['id']}", args.token)
                 print("删除旧资产:", asset_name)
 
-    data = open(args.apk, "rb").read()
     url = (f"{UPLOAD}/repos/{args.repo}/releases/{rid}/assets?name="
            + urllib.parse.quote(asset_name))
     st, res = call("POST", url, args.token, raw=data, ctype="application/vnd.android.package-archive")
