@@ -1,0 +1,11 @@
+# 抓取缓存与生成物
+tools/raw/
+tools/data.json
+*.html
+!templates/*.html
+*.apk
+*.zip
+__pycache__/
+*.pyc
+android/build/
+android/libs/
