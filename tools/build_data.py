@@ -156,7 +156,7 @@ if os.path.exists(news_path):
         news = []
 
 data = {
-    "schema": 4,
+    "schema": 5,
     "updated": time.strftime("%Y-%m-%d"),
     "news": news,
     "packs": out_packs,
