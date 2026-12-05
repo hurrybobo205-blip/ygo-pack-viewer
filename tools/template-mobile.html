@@ -172,6 +172,14 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   .prow .pnm { flex: 1; font-size: 13px; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .prow .pdt { font-size: 11px; color: #9ca3af; }
   .prow.cur { background: #eef4ff; }
+
+  .pfilters { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 6px; border-bottom: 1px solid #eef1f6; }
+  .pchips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+  .pchips button { flex: 0 0 auto; border: 1px solid #dfe4ec; background: #fff; color: #4b5563;
+    border-radius: 999px; padding: 5px 12px; font-size: 12px; }
+  .pchips button.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+  .pyear { border: 1px solid #dfe4ec; border-radius: 10px; padding: 7px 10px; font-size: 13px; color: #374151; background: #fff; }
+  .pcount { padding: 6px 14px 2px; font-size: 11px; color: #9ca3af; }
 </style>
 </head>
 <body>
@@ -194,6 +202,18 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       <input id="pq" type="search" placeholder="搜编号 / 代号 / 名称，如 1307、SP23、PP、CH" autocapitalize="off" spellcheck="false">
       <button id="pclose">关闭</button>
     </div>
+    <div class="pfilters">
+      <div class="pchips" id="pchips">
+        <button data-kind="" class="on">全部</button>
+        <button data-kind="main">补充包</button>
+        <button data-kind="sp">组卡包</button>
+        <button data-kind="periph">周边包</button>
+        <button data-kind="tcg">TCG 其他</button>
+        <button data-kind="new">未发售</button>
+      </div>
+      <select id="pyear" class="pyear"><option value="">全部年份</option></select>
+    </div>
+    <div class="pcount" id="pcount"></div>
     <div class="plist" id="plist"></div>
   </div>
 </div>
@@ -883,9 +903,33 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     return "补充包 第" + p.s + "期";
   }
 
+  var pickerKind = "", pickerYear = "";
+  var yearsFilled = false;
+  function fillYears() {
+    var sel = document.getElementById("pyear");
+    if (yearsFilled) return;
+    var years = {};
+    PACKS.forEach(function (p) { var y = (p.d || "").slice(0, 4); if (y) years[y] = 1; });
+    var list = Object.keys(years).sort().reverse();
+    sel.innerHTML = '<option value="">全部年份</option>' +
+      list.map(function (y) { return '<option value="' + y + '">' + y + " 年</option>"; }).join("");
+    yearsFilled = true;
+  }
   function renderPackList(q) {
     var el = document.getElementById("plist");
     var groups = optionGroups(packRegion, q || "").groups;
+    var total = 0;
+    groups = groups.map(function (g) {
+      var items = g.items.filter(function (x) {
+        if (pickerKind && x.k !== pickerKind) return false;
+        if (pickerYear && (x.d || "").slice(0, 4) !== pickerYear) return false;
+        return true;
+      });
+      total += items.length;
+      return { label: g.label, items: items };
+    }).filter(function (g) { return g.items.length; });
+    var cnt = document.getElementById("pcount");
+    if (cnt) cnt.textContent = "共 " + total + " 个卡包" + (pickerKind || pickerYear || q ? "（已筛选）" : "");
     var cur = state.p ? state.p.id : "";
     var html = groups.map(function (g) {
       return '<div class="pgroup">' + esc(g.label) + " · " + g.items.length + "</div>" +
@@ -900,6 +944,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   }
   function openPackPicker() {
     document.getElementById("pq").value = "";
+    fillYears();
     renderPackList("");
     document.getElementById("packModal").className = "modal on";
     setTimeout(function () { try { document.getElementById("pq").focus(); } catch (e) { } }, 60);
@@ -1339,6 +1384,18 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     document.getElementById("packModal").className = "modal";
   });
   document.getElementById("pq").addEventListener("input", function (e) { renderPackList(e.target.value); });
+  document.getElementById("pyear").addEventListener("change", function (e) {
+    pickerYear = e.target.value;
+    renderPackList(document.getElementById("pq").value || "");
+  });
+  document.getElementById("pchips").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-kind]") : null;
+    if (!b) return;
+    pickerKind = b.getAttribute("data-kind") || "";
+    Array.prototype.forEach.call(document.querySelectorAll("#pchips button"), function (x) { x.className = ""; });
+    b.className = "on";
+    renderPackList(document.getElementById("pq").value || "");
+  });
   document.getElementById("plist").addEventListener("click", function (e) {
     var r = e.target.closest ? e.target.closest("[data-pid]") : null;
     if (!r) return;
