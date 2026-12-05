@@ -144,6 +144,14 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   .news-s { font-size: 12px; color: #4b5563; margin-top: 6px; line-height: 1.55; }
   .news-jp { font-size: 11px; color: #b0b7c3; margin-top: 6px; line-height: 1.4; }
   .news-empty { padding: 40px 20px; text-align: center; color: #9ca3af; font-size: 13px; }
+
+  .news-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; background: #f2f4f9; border-bottom: 1px solid #e5e7eb; }
+  .news-back { border: 1px solid #d7dce5; background: #fff; color: #1f2937; border-radius: 999px;
+    padding: 6px 14px; font-size: 13px; font-weight: 600; }
+  .news-back:active { background: #eef1f7; }
+  .news-ttl { font-size: 13px; font-weight: 700; color: #1f2937; }
+  .news-ttl small { font-weight: 400; color: #9ca3af; margin-left: 4px; }
 </style>
 </head>
 <body>
@@ -837,7 +845,9 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   var state = { p: null, q: "", shiny: false, rar: "", limit: 300 };
   var pendingScroll = null;
 
+  var lastPackId = "";
   function renderPack(p) {
+    if (p && p.id) lastPackId = p.id;
     state = { p: p, q: "", shiny: false, rar: "", limit: 300 };
     var app = document.getElementById("app");
     app.innerHTML =
@@ -1237,7 +1247,8 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       el.innerHTML = '<div class="news-empty">还没有新闻数据，稍后更新一次即可</div>';
       return;
     }
-    el.innerHTML = '<div class="news-hd">KONAMI 卡牌新闻 <small>机器翻译 · 点开原文</small></div>' +
+    el.innerHTML = '<div class="news-bar"><button class="news-back" data-back="1">← 返回卡包</button>' +
+      '<span class="news-ttl">KONAMI 卡牌新闻 <small>机器翻译 · 点开原文</small></span></div>' +
       list.map(function (n) {
         return '<div class="news-item" data-url="' + esc(n.u) + '">' +
           '<div class="news-meta">' + esc(n.d || "") + (n.c ? " · " + esc(n.c) : "") + "</div>" +
@@ -1270,6 +1281,10 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   document.getElementById("app").addEventListener("click", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    if (t.closest("[data-back]")) {
+      location.hash = lastPackId || "";
+      return;
+    }
     var it = t.closest("[data-url]");
     if (it) openUrl(it.getAttribute("data-url"));
   });
