@@ -180,6 +180,18 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   .pchips button.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
   .pyear { border: 1px solid #dfe4ec; border-radius: 10px; padding: 7px 10px; font-size: 13px; color: #374151; background: #fff; }
   .pcount { padding: 6px 14px 2px; font-size: 11px; color: #9ca3af; }
+
+  .set { padding: 8px 12px 30px; }
+  .set-sec { font-size: 12px; font-weight: 700; color: #6b7280; padding: 16px 6px 6px; }
+  .set-row { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .set-row .k { font-size: 13px; color: #6b7280; min-width: 62px; }
+  .set-row .v { flex: 1; font-size: 13px; color: #111827; word-break: break-all; }
+  .set-row.act { cursor: pointer; }
+  .set-row.act:active { background: #f5f7fb; }
+  .set-row .arrow { color: #c3c9d4; font-size: 13px; }
+  .set-row .ico { width: 22px; text-align: center; font-size: 15px; }
+  .set-note { font-size: 12px; color: #6b7280; line-height: 1.65; padding: 4px 6px; }
 </style>
 </head>
 <body>
@@ -189,6 +201,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     <div class="logo">YGO</div>
     <div class="ttl">卡包查询 <small>手机版</small></div>
     <button class="tabbtn" id="btnNews">新闻</button>
+    <button class="tabbtn" id="btnSettings">设置</button>
     <button class="tabbtn" id="btnUpdate">更新</button>
     <button class="tabbtn" id="btnCards">单卡</button>
   </div>
@@ -1349,6 +1362,41 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     });
   }
 
+  var GH_REPO = "https://github.com/hurrybobo205-blip/ygo-pack-viewer";
+  function setRow(icon, k, v, url, act) {
+    return '<div class="set-row act" ' + (url ? 'data-url="' + esc(url) + '"' : 'data-act="' + esc(act) + '"') + '>' +
+      '<span class="ico">' + icon + "</span>" +
+      '<span class="k" style="min-width:0;flex:1;color:#111827;font-size:14px">' + esc(k) + "</span>" +
+      (v ? '<span class="v" style="flex:0 0 auto;color:#9ca3af;font-size:12px">' + esc(v) + "</span>" : "") +
+      '<span class="arrow">›</span></div>';
+  }
+  function renderSettings() {
+    var el = document.getElementById("app");
+    el.innerHTML =
+      '<div class="news-bar"><button class="news-back" data-back="1">← 返回卡包</button>' +
+      '<span class="news-ttl">设置</span></div>' +
+      '<div class="set">' +
+        '<div class="set-sec">版本与数据</div>' +
+        '<div class="set-row"><span class="ico">📦</span><span class="k">App 版本</span>' +
+          '<span class="v">v' + esc(APP_VER) + "（" + esc(String(BUILD.vcode || "")) + "）</span></div>" +
+        '<div class="set-row"><span class="ico">🗂</span><span class="k">数据日期</span>' +
+          '<span class="v">' + esc(UPDATED) + "</span></div>" +
+        '<div class="set-row"><span class="ico">📊</span><span class="k">收录规模</span>' +
+          '<span class="v">' + PACKS.length + " 包 / " + CARDS.length + " 张</span></div>" +
+        '<div class="set-sec">更新</div>' +
+        setRow("⬆️", "检查 App 更新", "", "", "app") +
+        setRow("🔄", "检查数据更新", "", "", "data") +
+        '<div class="set-sec">GitHub</div>' +
+        setRow("🐙", "项目主页", "ygo-pack-viewer", GH_REPO, "") +
+        setRow("⬇️", "版本发布 / APK 下载", "Releases", GH_REPO + "/releases", "") +
+        setRow("📝", "更新日志", "CHANGELOG", GH_REPO + "/blob/main/CHANGELOG.md", "") +
+        setRow("⭐", "给它点个 Star", "", GH_REPO + "/stargazers", "") +
+        '<div class="set-sec">关于</div>' +
+        '<div class="set-note">数据来源：KONAMI 官方卡片数据库（卡包 / 罕贵度）、百鸽 ygocdb.com（中文名 / 效果 / 卡图）、KONAMI CARD NEWS（新闻，机器翻译）。<br>' +
+        "游戏王相关名称与卡片版权归 KONAMI / 集英社所有，本工具仅供个人查询使用，不提供卡片下载。</div>" +
+      "</div>";
+  }
+
   function renderNews() {
     var list = DATA.news || [];
     var el = document.getElementById("app");
@@ -1373,6 +1421,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     if (/^card-/i.test(h)) { document.getElementById("btnCards").className = "tabbtn on"; renderCard(h.replace(/^card-/i, "")); return; }
     if (h.toLowerCase() === "cards") { document.getElementById("btnCards").className = "tabbtn on"; renderSearch(); return; }
     if (h.toLowerCase() === "news") { renderNews(); return; }
+    if (h.toLowerCase() === "settings") { renderSettings(); return; }
     document.getElementById("btnCards").className = "tabbtn";
     var p = h ? (byId[h.toUpperCase()] || resolvePack(h)) : (SORTED.filter(function (x) { return x.r === "JP" && x.k !== "new"; })[0] || SORTED[0]);
     renderPack(p || SORTED[0]);
@@ -1380,6 +1429,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
 
   document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
   document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
+  document.getElementById("btnSettings").addEventListener("click", function () { location.hash = "settings"; });
   document.getElementById("pclose").addEventListener("click", function () {
     document.getElementById("packModal").className = "modal";
   });
@@ -1414,6 +1464,13 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     if (!t || !t.closest) return;
     if (t.closest("[data-back]")) {
       location.hash = lastPackId || "";
+      return;
+    }
+    var act = t.closest("[data-act]");
+    if (act) {
+      var a = act.getAttribute("data-act");
+      if (a === "app") checkAppUpdate(true);
+      else if (a === "data") checkUpdate();
       return;
     }
     var it = t.closest("[data-url]");
