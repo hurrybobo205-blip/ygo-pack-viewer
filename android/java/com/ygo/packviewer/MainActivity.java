@@ -303,8 +303,32 @@ public class MainActivity extends Activity {
             }
         }
 
+        private String sha256Of(File f) {
+            java.io.InputStream in = null;
+            try {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                in = new java.io.FileInputStream(f);
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+                byte[] d = md.digest();
+                StringBuilder sb = new StringBuilder();
+                for (byte b : d) sb.append(String.format("%02x", b));
+                return sb.toString();
+            } catch (Exception e) {
+                return "";
+            } finally {
+                try { if (in != null) in.close(); } catch (Exception e) { }
+            }
+        }
+
         @JavascriptInterface
         public boolean installApk(String path) {
+            return installApk(path, "");
+        }
+
+        @JavascriptInterface
+        public boolean installApk(String path, String sha256) {
             try {
                 File dir = getExternalFilesDir(null);
                 if (dir == null) dir = getFilesDir();
@@ -312,6 +336,10 @@ public class MainActivity extends Activity {
                 if (!f.exists()) return false;
                 if (f.getParentFile() == null) return false;
                 if (!f.getParentFile().getAbsolutePath().equals(dir.getAbsolutePath())) return false;
+                if (sha256 != null && sha256.length() == 64) {
+                    String actual = sha256Of(f);
+                    if (!actual.equalsIgnoreCase(sha256)) return false;
+                }
                 Uri uri = ApkProvider.uriFor(f.getName());
                 android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
                 i.setDataAndType(uri, "application/vnd.android.package-archive");
