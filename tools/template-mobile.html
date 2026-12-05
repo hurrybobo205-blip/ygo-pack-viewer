@@ -152,6 +152,26 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   .news-back:active { background: #eef1f7; }
   .news-ttl { font-size: 13px; font-weight: 700; color: #1f2937; }
   .news-ttl small { font-weight: 400; color: #9ca3af; margin-left: 4px; }
+
+  .packbtn { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #dfe4ec;
+    border-radius: 12px; padding: 9px 12px; margin: 8px 0; box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+  .packbtn .pb-main { display: block; font-size: 14px; font-weight: 700; color: #111827;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .packbtn .pb-main b { color: #2563eb; margin-right: 6px; }
+  .packbtn .pb-sub { display: block; font-size: 11px; color: #9ca3af; margin-top: 2px; }
+  .packbtn:active { background: #f5f7fb; }
+  .modal .pbox { width: 100%; height: 100%; background: #fff; display: flex; flex-direction: column; }
+  .phead { display: flex; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #eef1f6; }
+  .phead input { flex: 1; min-width: 0; border: 1px solid #dfe4ec; border-radius: 10px; padding: 9px 11px; font-size: 14px; }
+  .phead button { border: 1px solid #dfe4ec; background: #fff; border-radius: 10px; padding: 0 12px; font-size: 13px; }
+  .plist { flex: 1; overflow: auto; padding: 4px 8px 24px; -webkit-overflow-scrolling: touch; }
+  .pgroup { font-size: 11px; font-weight: 700; color: #6b7280; padding: 12px 8px 4px; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 10px 8px; border-radius: 10px; }
+  .prow:active { background: #f1f4f9; }
+  .prow .pid { min-width: 62px; font-weight: 700; color: #2563eb; font-size: 13px; }
+  .prow .pnm { flex: 1; font-size: 13px; color: #111827; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prow .pdt { font-size: 11px; color: #9ca3af; }
+  .prow.cur { background: #eef4ff; }
 </style>
 </head>
 <body>
@@ -168,6 +188,15 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
 </header>
 
 <div id="app"></div>
+<div class="modal" id="packModal">
+  <div class="pbox">
+    <div class="phead">
+      <input id="pq" type="search" placeholder="搜编号 / 代号 / 名称，如 1307、SP23、PP、CH" autocapitalize="off" spellcheck="false">
+      <button id="pclose">关闭</button>
+    </div>
+    <div class="plist" id="plist"></div>
+  </div>
+</div>
 <div class="modal" id="appModal">
   <div class="modal-box">
     <div class="modal-ttl" id="appModalTitle">发现新版本</div>
@@ -846,6 +875,36 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   var pendingScroll = null;
 
   var lastPackId = "";
+  function kindLabel(p) {
+    if (p.k === "sp") return "组卡包";
+    if (p.k === "tcg") return "TCG 商品";
+    if (p.k === "new") return "未发售";
+    if (p.k === "periph") return "周边包";
+    return "补充包 第" + p.s + "期";
+  }
+
+  function renderPackList(q) {
+    var el = document.getElementById("plist");
+    var groups = optionGroups(packRegion, q || "").groups;
+    var cur = state.p ? state.p.id : "";
+    var html = groups.map(function (g) {
+      return '<div class="pgroup">' + esc(g.label) + " · " + g.items.length + "</div>" +
+        g.items.map(function (x) {
+          return '<div class="prow' + (x.id === cur ? " cur" : "") + '" data-pid="' + esc(x.id) + '">' +
+            '<span class="pid">' + esc(x.n) + "</span>" +
+            '<span class="pnm">' + esc(title(x)) + "</span>" +
+            '<span class="pdt">' + esc((x.d || "").slice(2)) + "</span></div>";
+        }).join("");
+    }).join("");
+    el.innerHTML = html || '<div class="pgroup">没有匹配的卡包</div>';
+  }
+  function openPackPicker() {
+    document.getElementById("pq").value = "";
+    renderPackList("");
+    document.getElementById("packModal").className = "modal on";
+    setTimeout(function () { try { document.getElementById("pq").focus(); } catch (e) { } }, 60);
+  }
+
   function renderPack(p) {
     if (p && p.id) lastPackId = p.id;
     state = { p: p, q: "", shiny: false, rar: "", limit: 300 };
@@ -857,7 +916,10 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       '<button data-region="JP" class="' + (packRegion === "JP" ? "on" : "") + '">OCG</button>' +
       '<button data-region="EN" class="' + (packRegion === "EN" ? "on" : "") + '">TCG</button>' +
       "</div>" +
-      '<select class="packsel" id="packSel">' + renderOptions(p, packRegion, "") + "</select>" +
+      '<button class="packbtn" id="packBtn">' +
+        '<span class="pb-main"><b>' + esc(p.n) + "</b>" + esc(title(p)) + "</span>" +
+        '<span class="pb-sub">' + esc(p.d || "") + " · " + esc(kindLabel(p)) + " · " + p.cnt + " 张 · 换卡包 ▾</span>" +
+      "</button>" +
       '<div class="searchrow">' +
       '<input id="fq" type="search" placeholder="包内搜索卡名 / 卡号">' +
       '<select id="fr"><option value="">全部罕贵</option>' +
@@ -869,9 +931,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       '<div class="grid" id="grid"></div>' +
       '<button class="more" id="more" style="display:none">显示更多</button>';
 
-    document.getElementById("packSel").addEventListener("change", function (e) {
-      if (e.target.value) location.hash = e.target.value;
-    });
+    document.getElementById("packBtn").addEventListener("click", openPackPicker);
     document.getElementById("seg").addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-region]") : null;
       if (!b) return;
@@ -885,9 +945,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       packRegion = reg;
       Array.prototype.forEach.call(document.querySelectorAll("#seg button"), function (x) { x.className = ""; });
       b.className = "on";
-      var sel = document.getElementById("packSel");
-      sel.innerHTML = renderOptions(p, packRegion, document.getElementById("fq").value || "");
-      sel.value = p.id;
+      if (document.getElementById("packModal").className.indexOf("on") >= 0) renderPackList("");
     });
     document.getElementById("fq").addEventListener("input", function (e) { state.q = e.target.value; renderGrid(); });
     document.getElementById("fr").addEventListener("change", function (e) { state.rar = e.target.value; renderGrid(); });
@@ -910,6 +968,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     var p = state.p, q = normalize(state.q), out = [];
     p.cards.forEach(function (e, i) {
       var c = CARDS[e[0]], rars = e[1] || [];
+      if (!c) return;
       if (state.rar && rars.indexOf(state.rar) < 0) return;
       if (q) {
         var hay = normalize(cname(c) + " " + (c.jp || "") + " " + (c.en || "") + " " + cardNo(p, i));
@@ -925,6 +984,11 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     var p = state.p;
     cache = filtered();
     var show = cache.slice(0, state.limit);
+    if (!show.length) {
+      document.getElementById("grid").innerHTML = '<div class="empty" style="grid-column:1/-1;padding:40px 0;text-align:center;color:#9ca3af">这个卡包暂时没有可显示的内容，试试「更新」重新拉取数据</div>';
+      document.getElementById("count").textContent = "0 张";
+      return;
+    }
     document.getElementById("grid").innerHTML = show.map(function (r) {
       return '<a class="tile" href="#card-' + esc(r.c.cid) + '" data-card="' + esc(r.c.cid) + '">' +
         '<div class="ph"><img loading="lazy" decoding="async" alt="' + esc(cname(r.c)) + '" src="' + esc(imgSrc(r.c, p)) +
@@ -1271,6 +1335,16 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
 
   document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
   document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
+  document.getElementById("pclose").addEventListener("click", function () {
+    document.getElementById("packModal").className = "modal";
+  });
+  document.getElementById("pq").addEventListener("input", function (e) { renderPackList(e.target.value); });
+  document.getElementById("plist").addEventListener("click", function (e) {
+    var r = e.target.closest ? e.target.closest("[data-pid]") : null;
+    if (!r) return;
+    document.getElementById("packModal").className = "modal";
+    location.hash = r.getAttribute("data-pid");
+  });
   document.getElementById("srvApp").addEventListener("click", function () { closeUpdateDialog(); checkAppUpdate(true); });
   document.getElementById("appLater").addEventListener("click", function () {
     document.getElementById("appModal").className = "modal";
