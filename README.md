@@ -24,6 +24,22 @@ python tools/update.py --quick  # 之后：快很多
 - 手机浏览器：python tools/serve.py，按提示访问局域网地址
 - 安卓 App：需要 Android build-tools 与 JDK；python tools/apk_build.py
 
+## 发布新版本（维护者）
+
+`ash
+python tools/update.py --quick
+python tools/apk_build.py
+set GITHUB_TOKEN=ghp_xxx
+python tools/publish_release.py --tag v2.7 --notes CHANGELOG.md --apk 游戏王卡包查询器.apk
+`
+
+或直接双击 **发布新版本.bat**（会提示输入 tag 和 token）。
+
+- 版本号在 ndroid/AndroidManifest.xml 的 ersionCode / ersionName，构建时写进页面
+- CHANGELOG.md 里以 ## v2.7 开头的段落会自动作为 Release 说明
+- App 的更新检查读 
+eleases/latest，按 ersionName 比较，有新版本会弹窗并下载安装
+
 ## 数据来源与版权
 
 - 卡名、罕贵度：KONAMI 官方卡片数据库（db.yugioh-card.com）公开卡包页
