@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 
 P = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +21,16 @@ if os.path.exists(cards_path):
             h.update(chunk)
     cards_md5 = h.hexdigest()
 
-build = {"updated": data["updated"], "md5": data_md5, "cardsMd5": cards_md5, "schema": data.get("schema", 4)}
+ver, vcode = "2.6", 17
+try:
+    mf = open(os.path.join(ROOT, "android-build", "app", "AndroidManifest.xml"), encoding="utf-8").read()
+    ver = re.search(r'android:versionName="([^"]+)"', mf).group(1)
+    vcode = int(re.search(r'android:versionCode="(\d+)"', mf).group(1))
+except Exception:
+    pass
+
+build = {"updated": data["updated"], "md5": data_md5, "cardsMd5": cards_md5,
+         "schema": data.get("schema", 4), "ver": ver, "vcode": vcode}
 build_json = json.dumps(build, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
 
 
