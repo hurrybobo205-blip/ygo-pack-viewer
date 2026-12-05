@@ -1278,14 +1278,39 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   }
   var APP_VER = (BUILD.ver || "0");
   var REL_PATH = "repos/hurrybobo205-blip/ygo-pack-viewer/releases/latest";
-  var API_URLS = [
-    "https://api.github.com/" + REL_PATH,
-    "https://gh-proxy.com/https://api.github.com/" + REL_PATH,
-    "https://ghfast.top/https://api.github.com/" + REL_PATH,
-    "https://ghproxy.net/https://api.github.com/" + REL_PATH
+  var API_BASE = "https://api.github.com/" + REL_PATH;
+  var MIRRORS = [
+    { id: "ghproxy", name: "gh-proxy.com", prefix: "https://gh-proxy.com/" },
+    { id: "ghfast", name: "ghfast.top", prefix: "https://ghfast.top/" },
+    { id: "ghproxynet", name: "ghproxy.net", prefix: "https://ghproxy.net/" }
   ];
-  var DL_MIRRORS = ["https://gh-proxy.com/", "https://ghfast.top/", "https://ghproxy.net/"];
   var appRel = null;
+  var LINE_KEY = "ygo.line";
+
+  function getLine() {
+    try { return localStorage.getItem(LINE_KEY) || "auto"; } catch (e) { return "auto"; }
+  }
+  function setLine(v) {
+    try { localStorage.setItem(LINE_KEY, v); } catch (e) { }
+  }
+  function lineName() {
+    var v = getLine();
+    if (v === "auto") return "自动（直连 → 镜像）";
+    if (v === "direct") return "直连 GitHub";
+    if (v.indexOf("custom:") === 0) return "自定义 " + v.slice(7);
+    for (var i = 0; i < MIRRORS.length; i++) if (MIRRORS[i].id === v) return MIRRORS[i].name;
+    return "自动（直连 → 镜像）";
+  }
+  // 按当前线路设置，返回要尝试的 URL 列表
+  function routeUrls(base) {
+    var v = getLine();
+    if (v === "direct") return [base];
+    if (v.indexOf("custom:") === 0) return [v.slice(7) + base];
+    for (var i = 0; i < MIRRORS.length; i++) if (MIRRORS[i].id === v) return [MIRRORS[i].prefix + base];
+    var out = [base];
+    for (var j = 0; j < MIRRORS.length; j++) out.push(MIRRORS[j].prefix + base);
+    return out;
+  }
 
   function verNum(v) {
     return String(v || "").replace(/^v/i, "").split(".").map(function (x) { return parseInt(x, 10) || 0; });
@@ -1300,7 +1325,8 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   }
   function showAppUpdate(tag, body, page) {
     document.getElementById("appModalTitle").textContent = "发现新版本 " + tag + "（当前 v" + APP_VER + "）";
-    document.getElementById("appModalBody").textContent = (body || "有新版本可用").slice(0, 1200);
+    document.getElementById("appModalBody").textContent =
+      (body || "有新版本可用").slice(0, 1000) + "\n\n下载线路：" + lineName();
     document.getElementById("appNote").textContent = "";
     document.getElementById("appModal").className = "modal on";
     document.getElementById("appDl").onclick = function () {
@@ -1312,7 +1338,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       if (!asset) { openUrl(page); return; }
       var note = document.getElementById("appNote");
       var sha = ((appRel.body || "").match(/SHA256:\s*([a-fA-F0-9]{64})/) || [])[1] || "";
-      var urls = [asset].concat(DL_MIRRORS.map(function (m) { return m + asset; }));
+      var urls = routeUrls(asset);
       var idx = 0;
       function tryNext() {
         if (idx >= urls.length) { note.textContent = "下载失败：请到 Release 页面手动下载"; return; }
@@ -1336,10 +1362,11 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   function checkAppUpdate(manual) {
     setStatus("数据 " + UPDATED + " · 检查 App 版本…");
     var get = (BRIDGE && BRIDGE.httpGet) ? nativeGet : proxyGet;
+    var urls = routeUrls(API_BASE);
     var i = 0;
     function next() {
-      if (i >= API_URLS.length) return Promise.reject(new Error("all failed"));
-      var url = API_URLS[i++];
+      if (i >= urls.length) return Promise.reject(new Error("all failed"));
+      var url = urls[i++];
       return get(url).then(function (raw) {
         var j = JSON.parse(raw);
         if (!j || !j.tag_name) throw new Error("bad");
@@ -1370,6 +1397,25 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       (v ? '<span class="v" style="flex:0 0 auto;color:#9ca3af;font-size:12px">' + esc(v) + "</span>" : "") +
       '<span class="arrow">›</span></div>';
   }
+  function setLineRow(id, name, desc) {
+    var on = getLine() === id || (id === "custom" && getLine().indexOf("custom:") === 0);
+    return '<div class="set-row act" data-line="' + id + '" style="align-items:flex-start">' +
+      '<span class="ico">' + (on ? "✅" : "○") + "</span>" +
+      '<span style="flex:1;min-width:0"><span class="k" style="display:block;color:#111827;font-size:14px">' + esc(name) + "</span>" +
+      '<span style="display:block;font-size:11px;color:#9ca3af;margin-top:2px">' + esc(desc) + "</span></span></div>";
+  }
+  function applyLine(id) {
+    if (id === "custom") {
+      var row = document.getElementById("customRow");
+      row.style.display = "flex";
+      try { document.getElementById("lineCustom").value = getLine().indexOf("custom:") === 0 ? getLine().slice(7) : ""; } catch (e) { }
+      return;
+    }
+    setLine(id);
+    renderSettings();
+    toast("已切换到 " + lineName());
+  }
+
   function renderSettings() {
     var el = document.getElementById("app");
     el.innerHTML =
@@ -1386,6 +1432,18 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
         '<div class="set-sec">更新</div>' +
         setRow("⬆️", "检查 App 更新", "", "", "app") +
         setRow("🔄", "检查数据更新", "", "", "data") +
+        '<div class="set-sec">更新线路（App 与数据下载）</div>' +
+        setLineRow("auto", "自动", "直连失败时按顺序切镜像") +
+        setLineRow("direct", "直连 GitHub", "最稳但国内可能慢/不可达") +
+        setLineRow("ghproxy", "gh-proxy.com", "常用镜像，速度一般") +
+        setLineRow("ghfast", "ghfast.top", "备用镜像") +
+        setLineRow("ghproxynet", "ghproxy.net", "备用镜像") +
+        setLineRow("custom", "自定义镜像", "自己填代理前缀，如 https://your-proxy/") +
+        '<div class="set-row" id="customRow" style="display:none">' +
+          '<input id="lineCustom" type="url" placeholder="https://your-proxy.com/" ' +
+            'style="flex:1;border:1px solid #dfe4ec;border-radius:10px;padding:9px 11px;font-size:13px">' +
+          '<button id="lineSave" style="border:1px solid #dfe4ec;background:#fff;border-radius:10px;padding:9px 12px;font-size:13px">保存</button>' +
+        "</div>" +
         '<div class="set-sec">GitHub</div>' +
         setRow("🐙", "项目主页", "ygo-pack-viewer", GH_REPO, "") +
         setRow("⬇️", "版本发布 / APK 下载", "Releases", GH_REPO + "/releases", "") +
@@ -1430,6 +1488,16 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
   document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
   document.getElementById("btnSettings").addEventListener("click", function () { location.hash = "settings"; });
+  document.getElementById("lineSave").addEventListener("click", function () {
+    var v = "";
+    try { v = document.getElementById("lineCustom").value.trim(); } catch (e) { v = ""; }
+    if (v && v.indexOf("http") !== 0) v = "https://" + v;
+    if (v && v.slice(-1) !== "/") v += "/";
+    if (!v) { toast("请填镜像前缀，例如 https://gh-proxy.com/"); return; }
+    setLine("custom:" + v);
+    renderSettings();
+    toast("已设置自定义线路");
+  });
   document.getElementById("pclose").addEventListener("click", function () {
     document.getElementById("packModal").className = "modal";
   });
@@ -1466,6 +1534,8 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       location.hash = lastPackId || "";
       return;
     }
+    var ln = t.closest("[data-line]");
+    if (ln) { applyLine(ln.getAttribute("data-line")); return; }
     var act = t.closest("[data-act]");
     if (act) {
       var a = act.getAttribute("data-act");
