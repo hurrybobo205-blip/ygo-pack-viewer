@@ -1,0 +1,1195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16233d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>游戏王卡包查询 · 手机版</title>
+<style>
+:root{
+  --bg:#f2f4f9; --card:#fff; --ink:#18202f; --muted:#6b7688; --line:#e4e9f1; --accent:#2f5fe0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+button{font:inherit;cursor:pointer}
+a{color:var(--accent);text-decoration:none}
+
+/* ---------- 顶栏 ---------- */
+.bar{background:linear-gradient(135deg,#16233d,#2a4477);color:#fff;padding:12px 14px 10px;padding-top:calc(12px + env(safe-area-inset-top))}
+.bar-main{display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:12px;
+  background:linear-gradient(135deg,#f0c96a,#c99a2e);color:#231a05}
+.ttl{font-size:16px;font-weight:700;letter-spacing:.3px;flex:1}
+.ttl small{font-weight:500;font-size:11px;color:#c7d3ea;margin-left:4px}
+.tabbtn{border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:7px 14px;font-size:13px}
+.tabbtn.on{background:#fff;color:#16233d;border-color:#fff;font-weight:600}
+.status{margin-top:7px;font-size:11.5px;color:#b9c6de;display:flex;align-items:center;gap:6px}
+.status .dot{width:6px;height:6px;border-radius:50%;background:#7ee0a8;display:inline-block}
+.status.warn{color:#ffd88a}
+.status.warn .dot{background:#ffb74d}
+.status.off{color:#9aa5b8}
+.status.off .dot{background:#7a8497}
+
+/* ---------- 选包 ---------- */
+.picker{position:sticky;top:0;z-index:9;background:#fff;border-bottom:1px solid var(--line);
+  padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;border:1px solid #d9e0ec;background:#fff;color:#3a465c;border-radius:9px;padding:8px 0;font-size:13px}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+select.packsel{width:100%;border:1px solid #cfd8e6;border-radius:9px;padding:10px;font-size:14px;background:#fbfcfe;color:#1e2739;outline:none;appearance:auto}
+.searchrow{display:flex;gap:6px}
+.searchrow input{flex:1;border:1px solid #d6dde9;border-radius:9px;padding:10px 11px;font-size:14px;outline:none;background:#fbfcfe}
+.searchrow input:focus{border-color:#9db6f5;background:#fff}
+.searchrow select{border:1px solid #d6dde9;border-radius:9px;padding:0 8px;background:#fff;font-size:13px;color:#3a465c}
+
+/* ---------- 卡图网格 ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:8px;padding:10px 10px 20px}
+.tile{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;color:inherit}
+.tile:active{transform:scale(.97)}
+.tile .ph{position:relative;background:#eef1f6;aspect-ratio:59/86;overflow:hidden}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .cap{padding:5px 6px 6px;font-size:11px;line-height:1.3}
+.tile .nm{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#1e2739}
+.tile .rar{margin-top:2px}
+.tile .noimg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:6px;font-size:10.5px;color:#7a8497;background:#f2f4f8}
+.tile.missing .noimg{display:flex}
+.tile.missing img{visibility:hidden}
+.rb{display:inline-block;border:1px solid #dfe4ec;border-radius:4px;padding:0 3px;font-size:9.5px;font-weight:700;margin:1px 2px 1px 0;white-space:nowrap;background:#f1f3f6;color:#5b667a}
+.r-N,.r-C{background:#f1f3f6;color:#5b667a;border-color:#dfe4ec}
+.r-P{background:#f6f7f9;color:#7b8697;border-color:#e3e8f0}
+.r-R{background:#eef4ff;color:#2f5fe0;border-color:#c9d8ff}
+.r-SR{background:#e6f7f4;color:#0f7b68;border-color:#b7e6dc}
+.r-UR{background:#fff4d6;color:#8a6100;border-color:#f0d38a}
+.r-UL{background:#f7ecdc;color:#8a5320;border-color:#e8cba6}
+.r-SE{background:#f3e9ff;color:#6b2fb3;border-color:#dcc4f7}
+.r-PSE{background:linear-gradient(135deg,#ffe9f3,#e9f0ff);color:#b02a6b;border-color:#f3c2da}
+.r-QCSE{background:linear-gradient(135deg,#ffe6a8,#ffd1e8,#d6e4ff);color:#8a4b00;border-color:#e8c98a}
+.r-HR{background:#ffe9e9;color:#b32b2b;border-color:#f3c0c0}
+.r-STAR{background:#e9f7ff;color:#0d6b96;border-color:#bfe4f5}
+.r-GR,.r-GSE,.r-PGR{background:#fff8e1;color:#8a6a00;border-color:#f2dfa0}
+.r-GMR{background:#fdf1dc;color:#8a5a12;border-color:#eed3a8}
+.r-CR{background:#f0e9ff;color:#5a2fbd;border-color:#d9c8f8}
+.r-PS{background:linear-gradient(135deg,#f3f6ff,#ffffff);color:#3a4b7a;border-color:#cfd8ef}
+.r-SH,.r-ST{background:#eef6ff;color:#33628c;border-color:#c8ddf0}
+.r-GH{background:#eef2f8;color:#44566e;border-color:#d3dbe6}
+.r-UR-PR{background:#fdf3e0;color:#8a5b00;border-color:#f0d8a6}
+.r-20th-SE,.r-10000-SE{background:#f3e9ff;color:#6b2fb3;border-color:#dcc4f7}
+
+.more{display:block;width:calc(100% - 20px);margin:0 10px 24px;border:1px solid #cdd7e6;background:#fff;border-radius:10px;padding:12px;font-size:14px;color:#2b3548}
+.more:active{background:#eef2fb}
+.empty{margin:14px 10px;padding:26px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #d6dde9;border-radius:12px}
+.count{font-size:11.5px;color:var(--muted);padding:8px 12px 0}
+
+/* ---------- 单卡页 ---------- */
+.back{position:sticky;top:0;z-index:8;width:100%;text-align:left;border:none;border-bottom:1px solid var(--line);background:#fffffff2;backdrop-filter:blur(6px);padding:12px 14px;font-size:14px;color:#2b3548}
+.hero{background:#0f1522;display:flex;justify-content:center;padding:8px 0}
+.hero img{max-width:100%;max-height:58vh;display:block}
+.hero .noimg{color:#8b95a7;padding:60px 12px;font-size:13px}
+.card-body{background:#fff;border-radius:14px 14px 0 0;margin-top:-6px;padding:14px 14px 20px;position:relative}
+.cname{font-size:19px;font-weight:700;line-height:1.35}
+.alt{color:#7b8598;font-size:12.5px;margin-top:3px}
+.meta{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted)}
+.meta b{color:#3a465c}
+.desc{white-space:pre-wrap;font-size:14px;line-height:1.7;color:#2b3548;margin-top:12px}
+.desc .label{font-size:11.5px;color:var(--muted);margin-bottom:3px}
+h3.sec{font-size:13px;margin:18px 0 8px;color:#3a465c;display:flex;justify-content:space-between;align-items:center}
+h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
+.prow{display:flex;align-items:center;gap:8px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:none}
+.pnum{font-weight:700;font-variant-numeric:tabular-nums;color:#1b3a8f;min-width:62px;font-size:14px}
+.pnum.sp{color:#8a4b00}.pnum.tcg{color:#8a2b2b}
+.pinfo{flex:1;min-width:0}
+.pinfo .nm{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .dt{font-size:11px;color:#8b95a7}
+.preg{font-size:10.5px;color:#6b7688}
+.reg{display:inline-block;font-size:9.5px;font-weight:700;border-radius:3px;padding:0 4px;margin-left:4px;border:1px solid;vertical-align:1px}
+.reg.JP{color:#1b4fa8;background:#eaf1ff;border-color:#c9d8ff}
+.reg.EN{color:#9a3b12;background:#fff1e8;border-color:#f6cfb5}
+
+/* ---------- 单卡搜索 ---------- */
+.searchbox{padding:12px 12px 6px;background:#fff;border-bottom:1px solid var(--line)}
+.searchbox input{width:100%;border:1px solid #d6dde9;border-radius:10px;padding:12px;font-size:15px;outline:none;background:#fbfcfe}
+.searchbox .hint{font-size:11.5px;color:var(--muted);margin-bottom:8px}
+.crow{display:flex;align-items:center;gap:10px;padding:11px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.crow .nm{font-size:14px;font-weight:600;color:#1e2739}
+.crow .sub{font-size:11.5px;color:#8b95a7;margin-top:2px}
+.crow .right{text-align:right;font-size:11.5px;color:#6b7688;white-space:nowrap}
+
+.modal{position:fixed;inset:0;background:rgba(10,16,28,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:60}
+.modal.on{display:flex}
+.modal-box{background:#fff;border-radius:16px;padding:18px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.modal-ttl{font-size:16px;font-weight:700;margin-bottom:6px}
+.modal-tip{font-size:12.5px;color:#6b7688;line-height:1.6;margin-bottom:10px}
+.modal input{width:100%;border:1px solid #d6dde9;border-radius:9px;padding:11px;font-size:14px;outline:none;background:#fbfcfe}
+.modal-row{display:flex;gap:8px;margin-top:12px}
+.modal-row button{flex:1;border-radius:9px;padding:10px;font-size:14px;border:1px solid #d6dde9;background:#fff;color:#3a465c}
+.modal-row button.primary{background:#2f5fe0;border-color:#2f5fe0;color:#fff;font-weight:600}
+.modal-note{font-size:12px;color:#c0392b;margin-top:8px;min-height:16px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#1e2739;color:#fff;font-size:13px;padding:10px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.on{opacity:.95}
+
+  .news-hd { padding: 12px 14px 6px; font-size: 15px; font-weight: 700; color: #1f2937; }
+  .news-hd small { font-weight: 400; color: #9ca3af; font-size: 12px; margin-left: 6px; }
+  .news-item { margin: 10px 12px; padding: 12px 14px; background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(16,24,40,.06); }
+  .news-item:active { background: #f6f8fb; }
+  .news-meta { font-size: 11px; color: #9ca3af; margin-bottom: 4px; }
+  .news-t { font-size: 14px; font-weight: 600; color: #111827; line-height: 1.45; }
+  .news-s { font-size: 12px; color: #4b5563; margin-top: 6px; line-height: 1.55; }
+  .news-jp { font-size: 11px; color: #b0b7c3; margin-top: 6px; line-height: 1.4; }
+  .news-empty { padding: 40px 20px; text-align: center; color: #9ca3af; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-main">
+    <div class="logo">YGO</div>
+    <div class="ttl">卡包查询 <small>手机版</small></div>
+    <button class="tabbtn" id="btnNews">新闻</button>
+    <button class="tabbtn" id="btnUpdate">更新</button>
+    <button class="tabbtn" id="btnCards">单卡</button>
+  </div>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">数据加载中…</span></div>
+</header>
+
+<div id="app"></div>
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="modal-ttl">检查更新</div>
+    <div class="modal-tip">App 自己联网检查新卡包：发现更新会直接下载并替换本地数据，不需要电脑或其他操作。</div>
+    <div class="modal-row">
+      <button id="srvSave" class="primary">立即检查</button>
+      <button id="srvClose">关闭</button>
+    </div>
+    <div class="modal-note" id="srvNote"></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="application/json" id="data">__DATA_JSON__</script>
+<script type="application/json" id="build">__BUILD_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  var EMBEDDED = JSON.parse(document.getElementById("data").textContent);
+  var BUILD = JSON.parse(document.getElementById("build").textContent);
+  var BRIDGE = window.YGO_NATIVE || null;
+  var DATA, CARDS, PACKS, UPDATED;
+  var byId = {}, PRINTS = {}, byPw = {}, SORTED = [];
+  var currentMd5 = BUILD.md5;
+  var CDN = "https://cdn.233.momobako.com/ygoimg/";
+
+  var RAR = {
+    "N": "平卡", "C": "平卡(EN)", "P": "平行", "ST": "星纹", "SH": "碎冰纹", "R": "银字",
+    "SR": "面闪", "UR": "金闪", "UL": "浮雕", "HR": "全息", "GH": "幽灵", "GR": "黄金",
+    "GSE": "黄金碎", "PGR": "高级黄金", "GMR": "大师", "STAR": "星辉", "SE": "银碎",
+    "UR (PR)": "法老王", "PSE": "白碎", "PS": "白金碎", "CR": "收藏家", "20th SE": "20th银碎",
+    "10000 SE": "10000银碎", "QCSE": "25周年白碎"
+  };
+  var SHINY = { SR: 1, UR: 1, UL: 1, HR: 1, STAR: 1, SE: 1, PSE: 1, QCSE: 1, GR: 1, CR: 1,
+    PS: 1, GSE: 1, PGR: 1, GMR: 1, GH: 1, "20th SE": 1, "10000 SE": 1, "UR (PR)": 1 };
+
+  function useData(d) {
+    DATA = d; CARDS = d.cards; PACKS = d.packs; UPDATED = d.updated;
+    byId = {}; PRINTS = {}; byPw = {}; SORTED = [];
+    PACKS.forEach(function (p, pi) {
+      p._i = pi;
+      byId[p.id.toUpperCase()] = p;
+      byId[p.n.toUpperCase()] = p;
+      var cnt = {};
+      p.cards.forEach(function (e) {
+        (e[1] || []).forEach(function (r) { cnt[r] = (cnt[r] || 0) + 1; });
+        (PRINTS[e[0]] = PRINTS[e[0]] || []).push({ p: pi, r: e[1] || [] });
+      });
+      p._rar = cnt;
+    });
+    CARDS.forEach(function (c, i) { if (c.pw) (byPw[c.pw] = byPw[c.pw] || []).push(i); });
+    SORTED = PACKS.slice().sort(function (a, b) { return a.d === b.d ? 0 : (a.d < b.d ? 1 : -1); });
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function rarCls(code) { return String(code).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+  function rarBadge(code) {
+    return '<span class="rb r-' + esc(rarCls(code)) + '" title="' + esc(RAR[code] || code) + '">' + esc(code) + "</span>";
+  }
+  function cname(c) { return c.cn || c.sc || c.jp || c.en || ""; }
+  function cardNo(p, i) { return p.c + "-" + (p.r === "EN" ? "EN" : "JP") + String(i + 1).padStart(3, "0"); }
+  function kindText(c) {
+    var parts = [c.cat || ""];
+    (c.sub || []).forEach(function (s) { if (s && parts.indexOf(s) < 0) parts.push(s); });
+    return parts.join("·") || "—";
+  }
+  function attrText(c) { return c.cat !== "怪兽" ? "—" : ([c.attr, c.race].filter(Boolean).join("·") || "—"); }
+  function statText(c) { return c.cat !== "怪兽" ? "—" : ((c.atk == null ? "—" : c.atk) + " / " + (c.def == null ? "—" : c.def)); }
+  function numClass(p) { return (p.k === "sp" || p.k === "new" || p.k === "periph") ? "sp" : (p.k === "tcg" ? "tcg" : "main"); }
+  function title(p) { return (p.en || p.jp || p.c || "").trim(); }
+  function normalize(s) { return String(s || "").toLowerCase().replace(/[\s\u3000·・'"‘’]/g, ""); }
+
+  function imgSrc(c, p) {
+    var reg = (p && p.r === "EN") ? "en" : "jp";
+    return CDN + reg + "/" + c.pw + ".webp!half";
+  }
+  function imgAlts(c, p) {
+    var reg = (p && p.r === "EN") ? "en" : "jp";
+    var other = reg === "en" ? "jp" : "en";
+    return [CDN + other + "/" + c.pw + ".webp!half", CDN + "ygopro/" + c.pw + ".webp!half",
+      "https://cdn.233.momobako.com/ygopro/pics/" + c.pw + ".jpg!thumb2"].join("|");
+  }
+  window.imgErr = function (el) {
+    var alts = (el.getAttribute("data-alts") || "").split("|").filter(Boolean);
+    if (alts.length) { el.setAttribute("data-alts", alts.slice(1).join("|")); el.src = alts[0]; }
+    else {
+      var box = (el.closest && el.closest(".tile, .hero")) || el.parentNode;
+      if (box) box.classList.add("missing");
+      el.style.visibility = "hidden";
+    }
+  };
+
+  function toast(msg) {
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.className = "toast on";
+    setTimeout(function () { t.className = "toast"; }, 1800);
+  }
+
+  /* ---------------- 数据更新（手机独立完成） ---------------- */
+  var SERIES_BOUNDS = [["2008-04-01", 6], ["2010-04-01", 7], ["2012-04-01", 8], ["2014-04-01", 9],
+    ["2017-04-01", 10], ["2020-04-01", 11], ["2023-04-01", 12], ["2025-04-01", 13]];
+  var TCG_SKIP = ["CORE BOOSTER PREMIERE", "SNEAK PEEK", "BONUS", "STRUCTURE DECK", "STARTER",
+    "SPEED DUEL", "DEMO", "DECKS", "KAIBA SET", "2-PLAYER"];
+  var updating = false;
+
+  function setStatus(text, cls) {
+    document.getElementById("statusText").textContent = text;
+    document.getElementById("status").className = "status " + (cls || "");
+  }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function fetchText(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error("超时")); } }, ms || 25000);
+      fetch(url, { cache: "no-store" }).then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.text();
+      }).then(function (t) {
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(t);
+      }).catch(function (e) {
+        if (done) return;
+        done = true; clearTimeout(timer); reject(e);
+      });
+    });
+  }
+  function decodeEntities(t) {
+    return String(t || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+  }
+  function stripTags(t) { return decodeEntities(String(t || "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim(); }
+
+  function parseCatalog(html) {
+    var cut = html.indexOf('id="tcg"');
+    var ocgPart = cut > 0 ? html.slice(0, cut) : html;
+    var tcgPart = cut > 0 ? html.slice(cut) : "";
+    function items(part) {
+      var out = [], re = /<li class="pack">([\s\S]*?)<\/li>/g, m;
+      while ((m = re.exec(part))) {
+        var blk = m[1], spans = [], sre = /<span[^>]*>([\s\S]*?)<\/span>/g, sm;
+        while ((sm = sre.exec(blk))) spans.push(stripTags(sm[1]));
+        var am = /<a href="\/pack\/(\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(blk);
+        if (!am) continue;
+        out.push({
+          date: spans[0] || "", code: (spans[1] || "").trim(),
+          count: parseInt(spans[2] || "0", 10) || 0, pid: am[1], name: stripTags(am[2])
+        });
+      }
+      return out;
+    }
+    return { ocg: items(ocgPart), tcg: items(tcgPart) };
+  }
+
+  function parseRows(html) {
+    var out = [], parts = html.split('<div class="t_row'), i;
+    for (i = 1; i < parts.length; i++) {
+      var blk = parts[i].slice(0, 6000);
+      var nm = /class="card_name"[^>]*>([\s\S]*?)<\/span>/.exec(blk);
+      if (!nm) continue;
+      var name = stripTags(nm[1]);
+      var rars = [], re = /<p>([^<]{1,16})<\/p>/g, m;
+      while ((m = re.exec(blk))) {
+        var v = m[1].trim();
+        if (/^[A-Z0-9 ()]{1,16}$/.test(v)) rars.push(v);
+      }
+      out.push({ name: name, rar: rars });
+    }
+    return out;
+  }
+
+  function parseTypes(t) {
+    var out = { cat: "", sub: [], race: "", attr: "", lv: "", atk: null, def: null };
+    var lines = String(t || "").split("\n");
+    var m = /^\[([^\]]+)\]\s*(.*)$/.exec(lines[0] || "");
+    if (m) {
+      var tags = m[1].split("|");
+      out.cat = tags[0] || "";
+      out.sub = tags.slice(1).filter(Boolean);
+      var rest = (m[2] || "").trim(), i = rest.indexOf("/");
+      if (i >= 0) { out.race = rest.slice(0, i).trim(); out.attr = rest.slice(i + 1).trim(); }
+      else if (rest) out.sub.push(rest);
+    }
+    if (lines[1]) {
+      var m2 = /^\[(★|☆|LINK-)(\d+)\]\s*([^ ]+)/.exec(lines[1].trim());
+      if (m2) {
+        out.lv = ({ "★": "★", "☆": "☆", "LINK-": "L-" })[m2[1]] + m2[2];
+        var p = m2[3].split("/");
+        out.atk = /^\d+$/.test(p[0]) ? parseInt(p[0], 10) : null;
+        out.def = /^\d+$/.test(p[1] || "") ? parseInt(p[1], 10) : null;
+      }
+    }
+    return out;
+  }
+
+  function seriesOf(date) {
+    var s = 6, i;
+    for (i = 0; i < SERIES_BOUNDS.length; i++) if (date >= SERIES_BOUNDS[i][0]) s = SERIES_BOUNDS[i][1];
+    return s;
+  }
+
+  function pickNew(cat) {
+    var known = {}, i;
+    PACKS.forEach(function (p) { if (p.pid) known[p.pid] = 1; });
+    var mainByCode = {}, spMax = 0, posMax = {};
+    PACKS.forEach(function (p) {
+      if (p.k === "main" && p.r === "JP") {
+        mainByCode[p.c] = p;
+        var pos = parseInt(String(p.n).slice(2), 10) || 0;
+        var se = p.s || seriesOf(p.d);
+        if (!posMax[se] || pos > posMax[se]) posMax[se] = pos;
+      }
+      if (p.k === "sp") {
+        var n = parseInt(String(p.n).slice(2), 10) || 0;
+        if (n > spMax) spMax = n;
+      }
+    });
+
+    var adds = [], seenIds = {}, today = todayStr();
+    function pushAdd(a) {
+      var id = (a.region === "EN" ? a.num + "-EN" : a.num).toUpperCase();
+      if (byId[id] || seenIds[id]) return;
+      seenIds[id] = 1;
+      adds.push(a);
+    }
+
+    function isMainOcg(it) { return it.count >= 79 && it.count <= 95 && /\[[A-Z0-9 :'\-!&.,]+\]/.test(it.name); }
+    function isSp(it) { return /デッキビルドパック|ブースターSP|DECK BUILD PACK/i.test(it.name); }
+
+    var PERIPH_RE = [/^PP\d+$/, /^\d{2}PP$/, /^DP\d+$/, /^CP[A-Z0-9]+$/, /^AC\d+$/, /^RV\d+$/,
+      /^WPP\d+$/, /^UT\d+$/, /^LP[A-Z0-9]*$/, /^\d{2}LP$/, /^LPG\d+$/, /^YAS\d+$/, /^DDS\d+$/, /^CH\d+$/];
+    function isPeriph(it) {
+      var code = (it.code || "").trim();
+      if (!code) return false;
+      for (var pi = 0; pi < PERIPH_RE.length; pi++) if (PERIPH_RE[pi].test(code)) return true;
+      return false;
+    }
+
+    function recentlyEmpty(pid) {
+      return !!(DATA.emptyPid && DATA.emptyPid[pid] && (Date.now() - DATA.emptyPid[pid] < 7 * 864e5));
+    }
+    cat.ocg.forEach(function (it) {
+      if (known[it.pid] || it.date > today || recentlyEmpty(it.pid)) return;
+      var en = (/\[([A-Z0-9 :'\-!&.,]+)\]/.exec(it.name) || [])[1] || "";
+      if (isSp(it)) {
+        spMax += 1;
+        pushAdd({ kind: "sp", region: "JP", pid: it.pid, date: it.date, code: (it.code || "SP").trim(),
+          num: "SP" + String(spMax).padStart(2, "0"), jp: it.name, en: "", series: null });
+        return;
+      }
+      if (isMainOcg(it) && it.date >= "2008-04-01") {
+        var se = seriesOf(it.date);
+        var pos = (posMax[se] || 0) + 1;
+        posMax[se] = pos;
+        pushAdd({ kind: "main", region: "JP", pid: it.pid, date: it.date, code: it.code,
+          num: String(se * 100 + pos), jp: it.name, en: en.trim(), series: se });
+        return;
+      }
+      if (isPeriph(it)) {
+        pushAdd({ kind: "periph", region: "JP", pid: it.pid, date: it.date, code: it.code.trim(),
+          num: it.code.trim(), jp: it.name, en: "", series: null });
+      }
+    });
+
+    cat.tcg.forEach(function (it) {
+      if (known[it.pid] || it.count < 40 || it.date < "2014-01-01" || it.date > today) return;
+      var up = it.name.toUpperCase();
+      for (var k = 0; k < TCG_SKIP.length; k++) if (up.indexOf(TCG_SKIP[k]) >= 0) return;
+      if (mainByCode[it.code] && it.count >= 90) {
+        var mp = mainByCode[it.code];
+        var js = mp.s || seriesOf(mp.d), jp = parseInt(String(mp.n).slice(2), 10) || 0;
+        var ts = (js === 13 && jp >= 5) ? 14 : js;
+        var tp = (js === 13 && jp >= 5) ? jp - 4 : jp;
+        var tnum = String(ts * 100 + tp);
+        pushAdd({ kind: "main", region: "EN", pid: it.pid, date: it.date, code: it.code,
+          num: tnum, jp: mp.jp || "", en: mp.en || it.name, series: ts });
+      } else {
+        var n2 = (it.code || "").trim() || "TCG";
+        pushAdd({ kind: "tcg", region: "EN", pid: it.pid, date: it.date, code: n2,
+          num: n2, jp: "", en: it.name, series: null });
+      }
+    });
+    return adds;
+  }
+
+  function cardLookup(names, region) {
+    var map = {}, i;
+    function key(n) { return normalize(n); }
+    for (i = 0; i < CARDS.length; i++) {
+      var c = CARDS[i];
+      if (c.jp) map["j:" + key(c.jp)] = i;
+      if (c.en) map["e:" + key(c.en)] = i;
+      if (c.cid) map["c:" + c.cid] = i;
+    }
+    var chunks = [], out = { map: map, key: key };
+    for (i = 0; i < names.length; i += 100) chunks.push(names.slice(i, i + 100));
+    out.chunks = chunks;
+    return out;
+  }
+
+  function lookupRemote(chunks) {
+    var info = {};
+    var seq = Promise.resolve();
+    chunks.forEach(function (chunk) {
+      seq = seq.then(function () {
+        return fetch("https://ygocdb.com/api/v0/cardset", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ names: chunk })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          Object.keys(j || {}).forEach(function (k) { info[normalize(k)] = j[k]; });
+        }).catch(function () { });
+      });
+    });
+    return seq.then(function () { return info; });
+  }
+
+  function addPack(item, idxMaps, info) {
+    var locale = item.region === "EN" ? "en" : "ja";
+    var url = "https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=1&sess=1&pid=" +
+      item.pid + "&rp=99999&request_locale=" + locale;
+    return fetchText(url).then(function (html) {
+      var rows = parseRows(html);
+      if (!rows.length) return false;
+      var entries = rows.map(function (r) {
+        var key = normalize(r.name);
+        var cardIdx = -1, remote = info[key];
+        if (remote && remote.cid && idxMaps.map["c:" + remote.cid] !== undefined) {
+          cardIdx = idxMaps.map["c:" + remote.cid];
+        }
+        if (cardIdx < 0) {
+          var pref = item.region === "EN" ? "e:" : "j:";
+          if (idxMaps.map[pref + key] !== undefined) cardIdx = idxMaps.map[pref + key];
+        }
+        if (cardIdx < 0 && remote) {
+          var tx = remote.text || {};
+          var types = parseTypes(tx.types || "");
+          var nc = {
+            cn: tx.name || "", sc: "", jp: tx.jp_name || "", en: tx.en_name || "",
+            cid: remote.cid || 0, pw: remote.id || 0, ds: tx.desc || "",
+            cat: types.cat, sub: types.sub, race: types.race, attr: types.attr,
+            lv: types.lv, atk: types.atk, def: types.def
+          };
+          cardIdx = CARDS.length;
+          CARDS.push(nc);
+          if (nc.cid) idxMaps.map["c:" + nc.cid] = cardIdx;
+          if (nc.jp) idxMaps.map["j:" + normalize(nc.jp)] = cardIdx;
+          if (nc.en) idxMaps.map["e:" + normalize(nc.en)] = cardIdx;
+        }
+        if (cardIdx < 0) {
+          cardIdx = CARDS.length;
+          CARDS.push({ cn: "", sc: "", jp: item.region === "EN" ? "" : r.name,
+            en: item.region === "EN" ? r.name : "", cid: 0, pw: 0, ds: "",
+            cat: "", sub: [], race: "", attr: "", lv: "", atk: null, def: null });
+          idxMaps.map[(item.region === "EN" ? "e:" : "j:") + key] = cardIdx;
+        }
+        return [cardIdx, r.rar];
+      });
+      var id = item.region === "EN" ? item.num + "-EN" : item.num;
+      if (byId[id.toUpperCase()]) return false;
+      PACKS.push({
+        id: id, n: item.num, c: item.code, r: item.region, k: item.kind,
+        en: item.en || "", jp: item.jp || "", d: item.date, cnt: entries.length,
+        s: item.series, pid: item.pid, cards: entries
+      });
+      return true;
+    });
+  }
+
+  function loadSaved() {
+    if (!BRIDGE || !BRIDGE.loadData) return false;
+    try {
+      var txt = BRIDGE.loadData();
+      if (!txt) return false;
+      var d = JSON.parse(txt);
+      if (BUILD.schema && d.schema !== BUILD.schema) return false;
+      useData(d);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function findEOCD(u8) {
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4b && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) return i;
+    }
+    return -1;
+  }
+  function unzipEntry(u8, name) {
+    var eocd = findEOCD(u8);
+    if (eocd < 0) return Promise.reject(new Error("zip"));
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var count = dv.getUint16(eocd + 10, true);
+    var off = dv.getUint32(eocd + 16, true);
+    for (var i = 0; i < count; i++) {
+      if (dv.getUint32(off, true) !== 0x02014b50) return Promise.reject(new Error("zip"));
+      var method = dv.getUint16(off + 10, true);
+      var csize = dv.getUint32(off + 20, true);
+      var nlen = dv.getUint16(off + 28, true);
+      var elen = dv.getUint16(off + 30, true);
+      var clen = dv.getUint16(off + 32, true);
+      var localOff = dv.getUint32(off + 42, true);
+      var fname = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nlen));
+      if (fname === name) {
+        var lnameLen = dv.getUint16(localOff + 26, true);
+        var lextraLen = dv.getUint16(localOff + 28, true);
+        var start = localOff + 30 + lnameLen + lextraLen;
+        var data = u8.subarray(start, start + csize);
+        if (method === 0) return Promise.resolve(new TextDecoder().decode(data));
+        if (typeof DecompressionStream !== "function") return Promise.reject(new Error("no inflate"));
+        var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        return new Response(stream).text();
+      }
+      off += 46 + nlen + elen + clen;
+    }
+    return Promise.reject(new Error("entry"));
+  }
+
+  /* 从百鸽全卡数据里重建「公布的新卡」列表 */
+  function refreshPreviews() {
+    if (DATA.previewAt && (Date.now() - DATA.previewAt) < 6 * 3600 * 1000) return Promise.resolve(0);
+    return fetch("https://ygocdb.com/api/v0/cards.zip?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("http"); return r.arrayBuffer(); })
+      .then(function (buf) { return unzipEntry(new Uint8Array(buf), "cards.json"); })
+      .then(function (txt) {
+        var all = JSON.parse(txt);
+        var inPack = {};
+        PACKS.forEach(function (p) {
+          if (p.k === "new") return;
+          p.cards.forEach(function (e) {
+            var c = CARDS[e[0]];
+            if (c && c.cid) inPack[String(c.cid)] = 1;
+          });
+        });
+        var entries = [];
+        Object.keys(all).forEach(function (k) {
+          var c = all[k], ident = String(c.id || "");
+          if (!(ident.length === 9 && ident.indexOf("100") === 0)) return;
+          if (inPack[String(c.cid)]) return;
+          var idx = -1, i;
+          for (i = 0; i < CARDS.length; i++) if (String(CARDS[i].cid) === String(c.cid)) { idx = i; break; }
+          if (idx < 0) {
+            var ty = parseTypes((c.text || {}).types || "");
+            idx = CARDS.length;
+            CARDS.push({
+              cn: c.cn_name || "", sc: c.sc_name || "", jp: c.jp_name || "", en: c.en_name || "",
+              cid: c.cid || 0, pw: c.id || 0, ds: (c.text || {}).desc || "",
+              cat: ty.cat, sub: ty.sub, race: ty.race, attr: ty.attr, lv: ty.lv, atk: ty.atk, def: ty.def
+            });
+          }
+          entries.push([idx, []]);
+        });
+        var wikiEntries = [];
+        PACKS.forEach(function (p) {
+          if (p.k !== "new") return;
+          p.cards.forEach(function (e) {
+            var c = CARDS[e[0]];
+            if (c && String(c.cid).indexOf("wiki:") === 0) wikiEntries.push(e);
+          });
+        });
+        wikiEntries.forEach(function (e) {
+          var c = CARDS[e[0]];
+          var dup = entries.some(function (x) { return (CARDS[x[0]].jp || "") === (c.jp || ""); });
+          if (!dup) entries.push(e);
+        });
+        var pi = -1;
+        PACKS.forEach(function (p, i) { if (p.k === "new") pi = i; });
+        var pack = { id: "NEW", n: "新卡", c: "NEW", r: "JP", k: "new",
+          en: "公布的新卡（未发售）", jp: "公布的新卡", d: todayStr(), cnt: entries.length,
+          s: null, pid: "", cards: entries };
+        if (pi >= 0) PACKS[pi] = pack; else PACKS.unshift(pack);
+        DATA.previewAt = Date.now();
+        return entries.length;
+      })
+      .catch(function () { return 0; });
+  }
+
+  function persist() {
+    try {
+      if (BRIDGE && BRIDGE.saveData) BRIDGE.saveData(JSON.stringify(DATA), DATA.cardsMd5 || BUILD.cardsMd5);
+    } catch (e) { }
+  }
+
+  function selfUpdate(remoteMd5) {
+    if (updating) return Promise.resolve(false);
+    updating = true;
+    setStatus("发现新卡，获取新卡列表…");
+    return refreshPreviews().then(function () {
+      setStatus("发现新卡，获取卡包列表…");
+      return fetchText("https://ygocdb.com/packs?t=" + Date.now(), 30000);
+    })
+      .then(function (html) {
+        var adds = pickNew(parseCatalog(html));
+        if (!adds.length) {
+          DATA.cardsMd5 = remoteMd5;
+          persist();
+          setStatus("数据 " + UPDATED + " · 已是最新", "ok");
+          return false;
+        }
+        var names = [];
+        var idxMaps = { get map() { return this._m; } };
+        // 先收集所有名字（去重）
+        var seen = {};
+        function pushName(n) { var k = normalize(n); if (!seen[k]) { seen[k] = 1; names.push(n); } }
+        return Promise.all(adds.map(function (a) {
+          return fetchText("https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=1&sess=1&pid=" +
+            a.pid + "&rp=99999&request_locale=" + (a.region === "EN" ? "en" : "ja"))
+            .then(function (h) { var rows = parseRows(h); a.rows = rows; rows.forEach(function (r) { pushName(r.name); }); })
+            .catch(function () { a.rows = []; });
+        })).then(function () {
+          var empty = false;
+          adds.forEach(function (a) {
+            if (!a.rows || !a.rows.length) {
+              DATA.emptyPid = DATA.emptyPid || {};
+              DATA.emptyPid[a.pid] = Date.now();
+              empty = true;
+            }
+          });
+          if (empty) persist();
+          var maps = cardLookup(names, "JP");
+          maps._m = maps.map;
+          return lookupRemote(maps.chunks).then(function (info) {
+            var chain = Promise.resolve(), added = 0;
+            adds.forEach(function (a) {
+              chain = chain.then(function () {
+                if (!a.rows || !a.rows.length) return;
+                return addPackRows(a, maps, info).then(function (ok) { if (ok) added++; });
+              });
+            });
+            return chain.then(function () {
+              DATA.cardsMd5 = remoteMd5;
+              if (added) DATA.updated = todayStr();
+              persist();
+              useData(DATA);
+              route();
+              setStatus("数据 " + UPDATED + " · 已更新" + (added ? "（+" + added + " 包）" : ""), "ok");
+              if (added) toast("已更新 " + added + " 个卡包");
+            });
+          });
+        });
+      })
+      .catch(function (e) {
+        setStatus("数据 " + UPDATED + " · 更新失败：" + (e && e.message ? e.message : "网络错误"), "warn");
+        return false;
+      })
+      .then(function (r) { updating = false; return r; });
+  }
+
+  function addPackRows(item, idxMaps, info) {
+    var entries = item.rows.map(function (r) {
+      var key = normalize(r.name);
+      var cardIdx = -1, remote = info[key];
+      if (remote && remote.cid && idxMaps.map["c:" + remote.cid] !== undefined) cardIdx = idxMaps.map["c:" + remote.cid];
+      if (cardIdx < 0) {
+        var pref = item.region === "EN" ? "e:" : "j:";
+        if (idxMaps.map[pref + key] !== undefined) cardIdx = idxMaps.map[pref + key];
+      }
+      if (cardIdx < 0 && remote) {
+        var tx = remote.text || {};
+        var ty = parseTypes(tx.types || "");
+        cardIdx = CARDS.length;
+        CARDS.push({
+          cn: tx.name || "", sc: "", jp: tx.jp_name || "", en: tx.en_name || "",
+          cid: remote.cid || 0, pw: remote.id || 0, ds: tx.desc || "",
+          cat: ty.cat, sub: ty.sub, race: ty.race, attr: ty.attr, lv: ty.lv, atk: ty.atk, def: ty.def
+        });
+        if (remote.cid) idxMaps.map["c:" + remote.cid] = cardIdx;
+        if (tx.jp_name) idxMaps.map["j:" + normalize(tx.jp_name)] = cardIdx;
+        if (tx.en_name) idxMaps.map["e:" + normalize(tx.en_name)] = cardIdx;
+      }
+      if (cardIdx < 0) {
+        cardIdx = CARDS.length;
+        CARDS.push({ cn: "", sc: "", jp: item.region === "EN" ? "" : r.name,
+          en: item.region === "EN" ? r.name : "", cid: 0, pw: 0, ds: "",
+          cat: "", sub: [], race: "", attr: "", lv: "", atk: null, def: null });
+        idxMaps.map[(item.region === "EN" ? "e:" : "j:") + key] = cardIdx;
+      }
+      return [cardIdx, r.rar];
+    });
+    var id = item.region === "EN" ? item.num + "-EN" : item.num;
+    if (byId[id.toUpperCase()]) return Promise.resolve(false);
+    PACKS.push({
+      id: id, n: item.num, c: item.code, r: item.region, k: item.kind,
+      en: item.en || "", jp: item.jp || "", d: item.date, cnt: entries.length,
+      s: item.series, pid: item.pid, cards: entries
+    });
+    return Promise.resolve(true);
+  }
+
+  function checkUpdate() {
+    if (typeof fetch !== "function") return;
+    if (updating) return;
+    setStatus("数据 " + UPDATED + " · 检查更新…");
+    fetch("https://ygocdb.com/api/v0/cards.zip.md5?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (m) {
+        var local = DATA.cardsMd5 || BUILD.cardsMd5;
+        if (!m || m === local) { setStatus("数据 " + UPDATED + " · 已是最新", "ok"); return; }
+        return selfUpdate(m);
+      })
+      .catch(function () { setStatus("数据 " + UPDATED + " · 离线可用", "off"); });
+  }
+
+  window.__ygoUpdater = { parseCatalog: parseCatalog, parseRows: parseRows, pickNew: pickNew, parseTypes: parseTypes, loadSaved: loadSaved, addOnlineCard: addOnlineCard, dbg: function () { var np = null; PACKS.forEach(function (p) { if (p.k === "new") np = p; }); return { packs: PACKS.length, has1307: !!byId["1307"], md5: DATA.cardsMd5 || "", newCnt: np ? np.cnt : 0 }; } };
+
+  function openUpdateDialog() {
+    var box = document.getElementById("modal");
+    document.getElementById("srvNote").textContent = "当前数据：" + UPDATED;
+    box.className = "modal on";
+  }
+  function closeUpdateDialog() { document.getElementById("modal").className = "modal"; }
+
+  /* ---------------- 选包 ---------------- */
+  var packRegion = "";
+
+  function packLabel(p) {
+    return p.n + " · " + title(p) + " — " + p.d + (p.r === "EN" ? " · EN" : " · JP");
+  }
+  function optionGroups(region, filter) {
+    var qq = normalize(filter || "");
+    var list = SORTED.filter(function (p) {
+      if (region && p.r !== region) return false;
+      if (!qq) return true;
+      return normalize(p.n + " " + (p.c || "") + " " + (p.en || "") + " " + (p.jp || "")).indexOf(qq) >= 0;
+    });
+    var groups = [], series = [];
+    PACKS.forEach(function (p) { if (p.k === "main" && series.indexOf(p.s) < 0) series.push(p.s); });
+    series.sort(function (a, b) { return b - a; });
+    push("公布的新卡（未发售）", function (p) { return p.k === "new"; });
+    function push(label, pred) {
+      var items = list.filter(pred);
+      if (items.length) groups.push({ label: label, items: items });
+    }
+    series.forEach(function (n) {
+      push("OCG 第 " + n + " 期", function (p) { return p.k === "main" && p.r === "JP" && p.s === n; });
+    });
+    push("OCG 组卡包（SP）", function (p) { return p.k === "sp"; });
+    push("OCG 周边包（PP/DP/CP/AC 等）", function (p) { return p.k === "periph"; });
+    series.forEach(function (n) {
+      push("TCG 第 " + n + " 期", function (p) { return p.k === "main" && p.r === "EN" && p.s === n; });
+    });
+    push("TCG 其他商品", function (p) { return p.k === "tcg"; });
+    return { groups: groups, count: list.length };
+  }
+  function renderOptions(p, region, filter) {
+    var g = optionGroups(region, filter);
+    var html = '<option value="">— 选择卡包（' + g.count + " 个）—</option>";
+    g.groups.forEach(function (grp) {
+      html += '<optgroup label="' + esc(grp.label) + " · " + grp.items.length + '">';
+      grp.items.forEach(function (x) {
+        html += '<option value="' + esc(x.id) + '"' + (p && x.id === p.id ? " selected" : "") + ">" + esc(packLabel(x)) + "</option>";
+      });
+      html += "</optgroup>";
+    });
+    return html;
+  }
+
+  /* ---------------- 卡包页 ---------------- */
+  var state = { p: null, q: "", shiny: false, rar: "", limit: 300 };
+  var pendingScroll = null;
+
+  function renderPack(p) {
+    state = { p: p, q: "", shiny: false, rar: "", limit: 300 };
+    var app = document.getElementById("app");
+    app.innerHTML =
+      '<div class="picker">' +
+      '<div class="seg" id="seg">' +
+      '<button data-region="" class="' + (packRegion === "" ? "on" : "") + '">全部</button>' +
+      '<button data-region="JP" class="' + (packRegion === "JP" ? "on" : "") + '">OCG</button>' +
+      '<button data-region="EN" class="' + (packRegion === "EN" ? "on" : "") + '">TCG</button>' +
+      "</div>" +
+      '<select class="packsel" id="packSel">' + renderOptions(p, packRegion, "") + "</select>" +
+      '<div class="searchrow">' +
+      '<input id="fq" type="search" placeholder="包内搜索卡名 / 卡号">' +
+      '<select id="fr"><option value="">全部罕贵</option>' +
+      Object.keys(p._rar).sort(function (a, b) { return p._rar[b] - p._rar[a]; })
+        .map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + " · " + (RAR[r] || "") + "</option>"; }).join("") +
+      "</select>" +
+      "</div></div>" +
+      '<div class="count" id="count"></div>' +
+      '<div class="grid" id="grid"></div>' +
+      '<button class="more" id="more" style="display:none">显示更多</button>';
+
+    document.getElementById("packSel").addEventListener("change", function (e) {
+      if (e.target.value) location.hash = e.target.value;
+    });
+    document.getElementById("seg").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-region]") : null;
+      if (!b) return;
+      var reg = b.getAttribute("data-region");
+      if (reg && p.r !== reg) {
+        packRegion = reg;
+        var next = SORTED.filter(function (x) { return x.r === reg; })[0];
+        if (next) location.hash = next.id;
+        return;
+      }
+      packRegion = reg;
+      Array.prototype.forEach.call(document.querySelectorAll("#seg button"), function (x) { x.className = ""; });
+      b.className = "on";
+      var sel = document.getElementById("packSel");
+      sel.innerHTML = renderOptions(p, packRegion, document.getElementById("fq").value || "");
+      sel.value = p.id;
+    });
+    document.getElementById("fq").addEventListener("input", function (e) { state.q = e.target.value; renderGrid(); });
+    document.getElementById("fr").addEventListener("change", function (e) { state.rar = e.target.value; renderGrid(); });
+    document.getElementById("more").addEventListener("click", function () { state.limit += 300; renderGrid(); });
+    document.getElementById("grid").addEventListener("click", function (e) {
+      var a = e.target.closest ? e.target.closest("[data-card]") : null;
+      if (a) {
+        e.preventDefault();
+        pendingScroll = { packId: p.id, y: window.scrollY || 0 };
+        location.hash = "card-" + a.getAttribute("data-card");
+      }
+    });
+    renderGrid();
+    if (pendingScroll && pendingScroll.packId === p.id) window.scrollTo(0, pendingScroll.y);
+    else window.scrollTo(0, 0);
+    pendingScroll = null;
+  }
+
+  function filtered() {
+    var p = state.p, q = normalize(state.q), out = [];
+    p.cards.forEach(function (e, i) {
+      var c = CARDS[e[0]], rars = e[1] || [];
+      if (state.rar && rars.indexOf(state.rar) < 0) return;
+      if (q) {
+        var hay = normalize(cname(c) + " " + (c.jp || "") + " " + (c.en || "") + " " + cardNo(p, i));
+        if (hay.indexOf(q) < 0) return;
+      }
+      out.push({ i: i, c: c, rars: rars });
+    });
+    return out;
+  }
+
+  var cache = [];
+  function renderGrid() {
+    var p = state.p;
+    cache = filtered();
+    var show = cache.slice(0, state.limit);
+    document.getElementById("grid").innerHTML = show.map(function (r) {
+      return '<a class="tile" href="#card-' + esc(r.c.cid) + '" data-card="' + esc(r.c.cid) + '">' +
+        '<div class="ph"><img loading="lazy" decoding="async" alt="' + esc(cname(r.c)) + '" src="' + esc(imgSrc(r.c, p)) +
+        '" data-alts="' + esc(imgAlts(r.c, p)) + '" onerror="imgErr(this)">' +
+        '<div class="noimg">' + esc(cname(r.c)) + "</div></div>" +
+        '<div class="cap"><div class="nm">' + esc(cname(r.c)) + "</div><div class=\"rar\">" + r.rars.map(rarBadge).join("") + "</div></div></a>";
+    }).join("") || '<div class="empty" style="grid-column:1/-1">没有符合条件的卡</div>';
+    document.getElementById("count").textContent = p.n + " · " + title(p) + " · " + p.d + " · 共 " + p.cards.length + " 张" +
+      (cache.length !== p.cards.length ? "（筛选后 " + cache.length + "）" : "");
+    document.getElementById("more").style.display = cache.length > show.length ? "block" : "none";
+  }
+
+  /* ---------------- 单卡页 ---------------- */
+  function renderCard(cid) {
+    var idx = -1;
+    for (var i = 0; i < CARDS.length; i++) if (String(CARDS[i].cid) === String(cid)) { idx = i; break; }
+    if (idx < 0) { location.hash = ""; return; }
+    var c = CARDS[idx];
+    var prints = (PRINTS[idx] || []).slice().sort(function (a, b) { return PACKS[a.p].d < PACKS[b.p].d ? 1 : -1; });
+    var rows = prints.map(function (x) {
+      var p = PACKS[x.p];
+      return '<div class="prow" data-jump="' + esc(p.id) + '">' +
+        '<div class="pnum ' + numClass(p) + '">' + esc(p.n) + "</div>" +
+        '<div class="pinfo"><div class="nm">' + esc(title(p)) + '<span class="reg ' + p.r + '">' + p.r + "</span></div>" +
+        '<div class="dt">' + esc(p.d) + " · " + p.cards.length + " 张</div></div>" +
+        "<div>" + x.r.map(rarBadge).join("") + "</div></div>";
+    }).join("");
+
+    var meta = ["<span>种类 <b>" + esc(kindText(c)) + "</b></span>"];
+    if (c.cat === "怪兽") meta.push("<span>属性·种族 <b>" + esc(attrText(c)) + "</b></span>");
+    if (c.lv) meta.push("<span>等级 <b>" + esc(c.lv) + "</b></span>");
+    if (c.cat === "怪兽") meta.push("<span>ATK/DEF <b>" + (c.atk == null ? "—" : c.atk) + " / " + (c.def == null ? "—" : c.def) + "</b></span>");
+    if (c.pw) meta.push("<span>密码 <b>" + esc(c.pw) + "</b></span>");
+
+    document.getElementById("app").innerHTML =
+      '<button class="back" id="back">← 返回</button>' +
+      '<div class="hero" id="hero"><img alt="' + esc(cname(c)) + '" src="' + CDN + "jp/" + c.pw + '.webp!half" data-alts="' +
+      esc(imgAlts(c, null)) + '" onerror="imgErr(this)"><div class="noimg">暂无卡图</div></div>' +
+      '<div class="card-body">' +
+      '<div class="cname">' + esc(cname(c)) + "</div>" +
+      ((c.jp || c.en) ? '<div class="alt">' + esc(c.jp || "") + (c.en ? (c.jp ? " · " : "") + esc(c.en) : "") + "</div>" : "") +
+      '<div class="meta">' + meta.join("") + "</div>" +
+      '<div class="desc"><div class="label">效果 / 说明</div>' + (c.ds ? esc(c.ds) : '<span style="color:#9aa5b8">—</span>') + "</div>" +
+      '<h3 class="sec">收录卡包 <span>' + prints.length + " 个</span></h3>" +
+      (rows || '<div class="empty">尚未收录到卡包，可能是刚公布、还没发售的新卡</div>') +
+      "</div>";
+
+    document.getElementById("back").addEventListener("click", function () {
+      if (history.length > 1) history.back(); else location.hash = "";
+    });
+    document.getElementById("app").addEventListener("click", function (e) {
+      var row = e.target.closest ? e.target.closest("[data-jump]") : null;
+      if (row) location.hash = row.getAttribute("data-jump");
+    });
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- 单卡搜索 ---------------- */
+  function searchCards(q) {
+    q = String(q || "").trim();
+    if (!q) return [];
+    var num = /^([A-Za-z0-9]{2,9})-(JP|EN)\s*(\d{1,3})$/.exec(q);
+    if (num) {
+      var code = num[1].toUpperCase(), reg = num[2].toUpperCase();
+      var p = (byId[code] && byId[code].r === reg) ? byId[code] : null;
+      if (!p) p = PACKS.filter(function (x) { return (x.c || "").toUpperCase() === code && x.r === reg; })[0];
+      if (p) { var e = p.cards[Number(num[3]) - 1]; if (e) return [{ i: e[0] }]; }
+    }
+    if (/^\d{5,8}$/.test(q) && byPw[q]) return byPw[q].map(function (i) { return { i: i }; });
+    var nq = normalize(q), out = [];
+    for (var i = 0; i < CARDS.length; i++) {
+      var c = CARDS[i];
+      var hay = normalize(cname(c) + " " + (c.jp || "") + " " + (c.en || "") + " " + (c.sc || ""));
+      if (hay.indexOf(nq) >= 0) { out.push({ i: i }); if (out.length >= 200) break; }
+    }
+    return out;
+  }
+
+  var ONLINE = {};
+  function onlineSearch(q) {
+    var url = "https://ygocdb.com/api/v0/?search=" + encodeURIComponent(q);
+    return fetch(url, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      return (j.result || []).slice(0, 60).map(function (c) {
+        var t = c.text || {};
+        return { cid: c.cid, id: c.id, cn: c.cn_name, sc: c.sc_name, jp: c.jp_name, en: c.en_name,
+          types: t.types || "", desc: t.desc || "" };
+      });
+    });
+  }
+  function wikiPack() {
+    for (var k = 0; k < PACKS.length; k++) if (PACKS[k].k === "new") return PACKS[k];
+    var np = { id: "NEW", n: "新卡", c: "NEW", r: "JP", k: "new", en: "公布的新卡（未发售）",
+      jp: "公布的新卡", d: todayStr(), cnt: 0, s: null, pid: "", cards: [] };
+    PACKS.unshift(np);
+    return np;
+  }
+  function addOnlineCard(o) {
+    for (var k = 0; k < CARDS.length; k++) if (String(CARDS[k].cid) === String(o.cid)) return k;
+    var ty = parseTypes(o.types || "");
+    var idx = CARDS.length;
+    CARDS.push({ cn: o.cn || "", sc: o.sc || "", jp: o.jp || "", en: o.en || "",
+      cid: o.cid || 0, pw: o.id || 0, ds: o.desc || "",
+      cat: ty.cat, sub: ty.sub, race: ty.race, attr: ty.attr, lv: ty.lv, atk: ty.atk, def: ty.def });
+    if (String(o.cid).indexOf("wiki:") === 0) {
+      var np = wikiPack();
+      var exists = false;
+      for (var i = 0; i < np.cards.length; i++) if (np.cards[i][0] === idx) exists = true;
+      if (!exists) {
+        np.cards.push([idx, []]);
+        np.cnt = np.cards.length;
+        persist();
+      }
+    }
+    return idx;
+  }
+
+  function proxyGet(url, ms) {
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      return fetchText("proxy?url=" + encodeURIComponent(url), ms || 20000);
+    }
+    return fetchText(url, ms || 12000);
+  }
+  function nativeGet(url) {
+    if (BRIDGE && BRIDGE.httpGet) {
+      try {
+        var t = BRIDGE.httpGet(url);
+        if (t) return Promise.resolve(t);
+      } catch (e) { }
+    }
+    return proxyGet(url, 15000);
+  }
+
+  function wikiLookup(q) {
+    var title = "\u300A" + String(q).replace(/^\u300A|\u300B$/g, "").trim() + "\u300B";
+    return nativeGet("https://yugioh-wiki.net/index.php?page=" + encodeURIComponent(title))
+      .then(function (html) {
+        var meta = /<meta name="description" content="([^"]*)"/.exec(html);
+        if (!meta) return null;
+        var desc = decodeEntities(meta[1]);
+        var nm = /^\u300A([^\u300B]+)\u300B\s*([^\s]+)/.exec(desc);
+        if (!nm) return null;
+        var type = nm[2] || "";
+        var pre = /<pre>([\s\S]*?)<\/pre>/.exec(html);
+        var text = pre
+          ? decodeEntities(String(pre[1]).replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim()
+          : desc.slice(nm[0].length).trim();
+        if (text.indexOf(type) === 0) text = text.slice(type.length).trim();
+        if (!text) return null;
+        return { name: nm[1], type: type, text: text };
+      })
+      .catch(function () { return null; });
+  }
+
+  function renderSearch() {
+    document.getElementById("app").innerHTML =
+      '<div class="searchbox"><div class="hint">卡名 / 密码 / 卡号（IMPH-JP045、CORI-EN001）</div>' +
+      '<input id="cq" type="search" placeholder="例如：青眼白龙 / 89631139" autocomplete="off"></div>' +
+      '<div id="cres"></div>';
+    var input = document.getElementById("cq");
+    input.addEventListener("input", function (e) { renderResults(e.target.value); });
+    document.getElementById("cres").addEventListener("click", function (e) {
+      var row = e.target.closest ? e.target.closest("[data-card]") : null;
+      if (row) { location.hash = "card-" + row.getAttribute("data-card"); return; }
+      var on = e.target.closest ? e.target.closest("[data-online]") : null;
+      if (on) {
+        var cid = on.getAttribute("data-online");
+        var obj = ONLINE[cid];
+        if (obj) {
+          addOnlineCard(obj);
+          if (cid.indexOf("wiki:") === 0) useData(DATA);
+          location.hash = "card-" + cid;
+        }
+      }
+    });
+    renderResults("");
+  }
+  function renderResults(q) {
+    var el = document.getElementById("cres");
+    var text = String(q || "").trim();
+    if (!text) {
+      el.innerHTML = '<div class="empty">输入卡名、密码或卡号开始查卡</div>';
+      return;
+    }
+    var res = searchCards(text);
+    if (res.length) {
+      el.innerHTML = res.slice(0, 100).map(function (r) {
+        var c = CARDS[r.i];
+        return '<div class="crow" data-card="' + esc(c.cid) + '">' +
+          '<div style="flex:1;min-width:0"><div class="nm">' + esc(cname(c)) + "</div>" +
+          '<div class="sub">' + esc(kindText(c)) + " · " + esc(c.lv || "") + " · " + esc(statText(c)) + "</div></div>" +
+          '<div class="right">' + (PRINTS[r.i] || []).length + " 包</div></div>";
+      }).join("");
+      return;
+    }
+    el.innerHTML = '<div class="empty">本地没有，正在联网搜索…</div>';
+    onlineSearch(text).then(function (list) {
+      if (!list.length) {
+        el.innerHTML = '<div class="empty">没有找到卡片：百鸽还没收录，可能还没发售</div>';
+        return;
+      }
+      el.innerHTML = list.map(function (o) {
+        ONLINE[o.cid] = o;
+        var ty = parseTypes(o.types || "");
+        return '<div class="crow" data-online="' + esc(o.cid) + '">' +
+          '<div style="flex:1;min-width:0"><div class="nm">' + esc(o.cn || o.jp || o.en) + "</div>" +
+          '<div class="sub">' + esc([ty.cat].concat(ty.sub).join("·")) + " · " + esc(ty.lv || "") + " · " + esc((ty.atk == null ? "—" : ty.atk) + " / " + (ty.def == null ? "—" : ty.def)) + "</div></div>" +
+          '<div class="right">未收录</div></div>';
+      }).join("");
+    }).catch(function () {
+      el.innerHTML = '<div class="empty">没有找到卡片（联网搜索失败）</div>';
+    });
+  }
+
+  /* ---------------- 路由 ---------------- */
+  function resolvePack(v) {
+    var t = String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!t) return null;
+    if (byId[t]) return byId[t];
+    if (byId[t + "-EN"]) return byId[t + "-EN"];
+    if (/^SP\d+$/.test(t)) { var k = "SP" + t.replace("SP", "").padStart(2, "0"); if (byId[k]) return byId[k]; }
+    return null;
+  }
+
+  function openUrl(u) {
+    if (BRIDGE && BRIDGE.openUrl) {
+      try { BRIDGE.openUrl(u); return; } catch (e) { }
+    }
+    window.open(u, "_blank");
+  }
+  function renderNews() {
+    var list = DATA.news || [];
+    var el = document.getElementById("app");
+    if (!list.length) {
+      el.innerHTML = '<div class="news-empty">还没有新闻数据，稍后更新一次即可</div>';
+      return;
+    }
+    el.innerHTML = '<div class="news-hd">KONAMI 卡牌新闻 <small>机器翻译 · 点开原文</small></div>' +
+      list.map(function (n) {
+        return '<div class="news-item" data-url="' + esc(n.u) + '">' +
+          '<div class="news-meta">' + esc(n.d || "") + (n.c ? " · " + esc(n.c) : "") + "</div>" +
+          '<div class="news-t">' + esc(n.tcn || n.t || "") + "</div>" +
+          (n.scn ? '<div class="news-s">' + esc(n.scn) + "</div>" : "") +
+          (n.t ? '<div class="news-jp">' + esc(n.t) + "</div>" : "") +
+          "</div>";
+      }).join("");
+  }
+
+  function route() {
+    var h = decodeURIComponent((location.hash || "").replace(/^#/, "")).trim();
+    if (/^card-/i.test(h)) { document.getElementById("btnCards").className = "tabbtn on"; renderCard(h.replace(/^card-/i, "")); return; }
+    if (h.toLowerCase() === "cards") { document.getElementById("btnCards").className = "tabbtn on"; renderSearch(); return; }
+    if (h.toLowerCase() === "news") { renderNews(); return; }
+    document.getElementById("btnCards").className = "tabbtn";
+    var p = h ? (byId[h.toUpperCase()] || resolvePack(h)) : (SORTED.filter(function (x) { return x.r === "JP" && x.k !== "new"; })[0] || SORTED[0]);
+    renderPack(p || SORTED[0]);
+  }
+
+  document.getElementById("btnCards").addEventListener("click", function () { location.hash = "cards"; });
+  document.getElementById("btnNews").addEventListener("click", function () { location.hash = "news"; });
+  document.getElementById("app").addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var it = t.closest("[data-url]");
+    if (it) openUrl(it.getAttribute("data-url"));
+  });
+  window.addEventListener("hashchange", route);
+  document.getElementById("btnUpdate").addEventListener("click", openUpdateDialog);
+  document.getElementById("srvClose").addEventListener("click", closeUpdateDialog);
+  document.getElementById("srvSave").addEventListener("click", function () {
+    closeUpdateDialog();
+    checkUpdate();
+  });
+
+  var restored = false;
+  try { restored = loadSaved(); } catch (e) { restored = false; }
+  if (!restored) useData(EMBEDDED);
+  route();
+  if (BRIDGE && !byId["NEW"]) {
+    DATA.previewAt = 0;
+    refreshPreviews().then(function (n) {
+      if (n) { useData(DATA); route(); }
+    });
+  }
+  checkUpdate();
+  setInterval(function () { checkUpdate(); }, 30 * 60 * 1000);
+  window.__ygoResume = function () { checkUpdate(); };
+})();
+</script>
+</body>
+</html>
