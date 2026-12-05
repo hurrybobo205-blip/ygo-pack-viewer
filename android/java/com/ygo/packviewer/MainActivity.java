@@ -1,0 +1,306 @@
+package com.ygo.packviewer;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.widget.TextView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
+
+public class MainActivity extends Activity {
+    private static final int SERVER_PORT = 8765;
+    private WebView web;
+    private SharedPreferences sp;
+    private volatile boolean scanning = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        sp = getSharedPreferences("ygo", MODE_PRIVATE);
+        final Thread.UncaughtExceptionHandler def = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            @Override
+            public void uncaughtException(Thread t, Throwable e) {
+                writeCrash("线程 " + t.getName() + "\n" + android.util.Log.getStackTraceString(e));
+                if (def != null) def.uncaughtException(t, e);
+            }
+        });
+        try {
+            setupWebView();
+        } catch (Throwable t) {
+            writeCrash("onCreate\n" + android.util.Log.getStackTraceString(t));
+            showError(t);
+        }
+    }
+
+    private void writeCrash(String text) {
+        try {
+            java.io.File dir = getExternalFilesDir(null);
+            if (dir == null) return;
+            java.io.File f = new java.io.File(dir, "crash.txt");
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f, true);
+            out.write((new java.util.Date().toString() + "\n" + text + "\n\n").getBytes("UTF-8"));
+            out.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void setupWebView() {
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setDatabaseEnabled(true);
+
+        try {
+            web.addJavascriptInterface(new Bridge(), "YGO_NATIVE");
+        } catch (Throwable ignored) {
+            // 桥接不可用时页面仍可用（只是不能存更新后的数据）
+        }
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient());
+        web.setBackgroundColor(0xFFF2F4F9);
+
+        setContentView(web);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void showError(Throwable t) {
+        TextView tv = new TextView(this);
+        tv.setText("加载失败：" + t + "\n\n崩溃日志：Android/data/com.ygo.packviewer/files/crash.txt");
+        tv.setPadding(48, 96, 48, 48);
+        tv.setTextSize(14);
+        setContentView(tv);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        try {
+            if (web != null) web.evaluateJavascript("window.__ygoResume && window.__ygoResume()", null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String readAll(File f) {
+        try {
+            FileInputStream in = new FileInputStream(f);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            return new String(bos.toByteArray(), "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String localIp() {
+        try {
+            Enumeration<NetworkInterface> nifs = NetworkInterface.getNetworkInterfaces();
+            while (nifs.hasMoreElements()) {
+                NetworkInterface nif = nifs.nextElement();
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                Enumeration<InetAddress> addrs = nif.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress a = addrs.nextElement();
+                    if (a instanceof Inet4Address && !a.isLoopbackAddress() && a.isSiteLocalAddress()) {
+                        return a.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+        return null;
+    }
+
+    private String httpGet(String url, int timeoutMs) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestProperty("Cache-Control", "no-store");
+            if (c.getResponseCode() != 200) return null;
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+            return sb.toString();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** 扫描同一网段里的更新服务（端口 8765），返回 http://ip:8765 或空串。 */
+    private String scanLan() {
+        final String ip = localIp();
+        if (ip == null) return "";
+        final String prefix = ip.substring(0, ip.lastIndexOf('.') + 1);
+        final AtomicReference<String> found = new AtomicReference<>("");
+        ExecutorService pool = Executors.newFixedThreadPool(48);
+        List<Future<?>> futures = new ArrayList<>();
+        for (int i = 1; i <= 254; i++) {
+            final String host = prefix + i;
+            if (host.equals(ip)) continue;
+            futures.add(pool.submit(new Runnable() {
+                @Override
+                public void run() {
+                    if (!found.get().isEmpty()) return;
+                    Socket s = new Socket();
+                    try {
+                        s.connect(new InetSocketAddress(host, SERVER_PORT), 120);
+                        String base = "http://" + host + ":" + SERVER_PORT;
+                        String body = httpGet(base + "/版本.json", 900);
+                        if (body != null && body.contains("md5")) found.compareAndSet("", base);
+                    } catch (Exception e) {
+                        // not this host
+                    } finally {
+                        try { s.close(); } catch (Exception e) { }
+                    }
+                }
+            }));
+        }
+        long deadline = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < deadline && found.get().isEmpty()) {
+            try { Thread.sleep(40); } catch (Exception e) { }
+        }
+        pool.shutdownNow();
+        return found.get();
+    }
+
+    private void startDiscovery() {
+        if (scanning) return;
+        scanning = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String found = scanLan();
+                    if (!found.isEmpty()) sp.edit().putString("server", found).apply();
+                } finally {
+                    scanning = false;
+                }
+            }
+        }).start();
+    }
+
+    public class Bridge {
+        @JavascriptInterface
+        public String loadData() {
+            File f = new File(getFilesDir(), "ygo-data.json");
+            if (!f.exists()) return "";
+            return readAll(f);
+        }
+
+        @JavascriptInterface
+        public String loadMd5() {
+            return sp.getString("md5", "");
+        }
+
+        @JavascriptInterface
+        public void saveData(String json, String md5) {
+            try {
+                File f = new File(getFilesDir(), "ygo-data.json");
+                FileOutputStream out = new FileOutputStream(f);
+                out.write(json.getBytes("UTF-8"));
+                out.close();
+                sp.edit().putString("md5", md5 == null ? "" : md5).apply();
+            } catch (Exception e) {
+                // ignore
+            }
+        }
+
+        @JavascriptInterface
+        public String getServer() {
+            return sp.getString("server", "");
+        }
+
+        @JavascriptInterface
+        public void setServer(String url) {
+            sp.edit().putString("server", url == null ? "" : url).apply();
+        }
+
+        @JavascriptInterface
+        public void rescan() {
+            startDiscovery();
+        }
+
+        /** 用系统浏览器打开外部链接（新闻原文）。 */
+        @JavascriptInterface
+        public void openUrl(String url) {
+            try {
+                if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    android.content.Intent i = new android.content.Intent(
+                            android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        /** 原生 HTTP GET（不受网页跨域限制），给维基兜底用。 */
+        @JavascriptInterface
+        public String httpGet(String url) {
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return "";
+            String body = MainActivity.this.httpGet(url, 15000);
+            return body == null ? "" : body;
+        }
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && web != null && web.canGoBack()) {
+            web.goBack();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            web.destroy();
+            web = null;
+        }
+        super.onDestroy();
+    }
+}
