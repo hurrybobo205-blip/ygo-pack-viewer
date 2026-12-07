@@ -193,6 +193,11 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   .set-row .arrow { color: #c3c9d4; font-size: 13px; }
   .set-row .ico { width: 22px; text-align: center; font-size: 15px; }
   .set-note { font-size: 12px; color: #6b7280; line-height: 1.65; padding: 4px 6px; }
+
+  .news-refresh { margin-left: auto; border: 1px solid #d7dce5; background: #fff; color: #2563eb;
+    border-radius: 999px; padding: 5px 13px; font-size: 12px; font-weight: 600; }
+  .news-note { padding: 6px 14px; font-size: 11px; color: #9ca3af; }
+  .news-note.warn { color: #d97706; }
 </style>
 </head>
 <body>
@@ -1458,15 +1463,101 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       "</div>";
   }
 
+  var NEWS_URL = "https://yu-gi-oh.jp/news/";
+  var NEWS_KEY = "ygo.newsAt";
+  var refreshingNews = false;
+
+  function newsGet(url) {
+    if (BRIDGE && BRIDGE.fetchHtml) {
+      try {
+        var t = BRIDGE.fetchHtml(url, "", "https://www.yugioh-card.com/japan/");
+        if (t) return Promise.resolve(t);
+      } catch (e) { }
+    }
+    return proxyGet(url, 20000);
+  }
+  function newsAgeMs() {
+    try { return Date.now() - (parseInt(localStorage.getItem(NEWS_KEY) || "0", 10) || 0); } catch (e) { return 1e12; }
+  }
+  function parseNewsList(html) {
+    var out = [], re = /<article>([\s\S]*?)<\/article>/g, m;
+    while ((m = re.exec(html)) && out.length < 12) {
+      var b = m[1];
+      var cat = (/<span[^>]*>([^<]+)<\/span>/.exec(b) || [])[1] || "";
+      if (cat.trim().toUpperCase() !== "CARD") continue;
+      var a = /<h3[\s\S]*?<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(b);
+      if (!a) continue;
+      var date = (/<time[^>]*>([^<]+)<\/time>/.exec(b) || [])[1] || "";
+      var href = a[1];
+      out.push({
+        d: date.trim(), c: "CARD", t: stripTags(a[2]),
+        u: href.indexOf("http") === 0 ? href : "https://yu-gi-oh.jp" + href
+      });
+    }
+    return out;
+  }
+  function translateJa(text) {
+    var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-CN&dt=t&q=" +
+      encodeURIComponent(String(text || "").slice(0, 1800));
+    return (BRIDGE && BRIDGE.httpGet ? nativeGet(u) : proxyGet(u, 20000)).then(function (raw) {
+      var j = JSON.parse(raw), out = "";
+      (j[0] || []).forEach(function (seg) { if (seg && seg[0]) out += seg[0]; });
+      return out.trim();
+    }).catch(function () { return ""; });
+  }
+  function refreshNews() {
+    if (refreshingNews) return;
+    refreshingNews = true;
+    var note = document.getElementById("newsNote");
+    function say(t, warn) {
+      if (!note) return;
+      note.textContent = t;
+      note.className = "news-note" + (warn ? " warn" : "");
+    }
+    say("正在从 KONAMI 官方站获取新闻…");
+    newsGet(NEWS_URL).then(function (html) {
+      var list = parseNewsList(html || "");
+      if (!list.length) throw new Error("empty");
+      var old = {};
+      (DATA.news || []).forEach(function (n) { if (n && n.u) old[n.u] = n; });
+      var i = 0;
+      function step() {
+        if (i >= list.length) return Promise.resolve();
+        var it = list[i++];
+        say("正在翻译标题 " + i + "/" + list.length + "…");
+        return translateJa(it.t).then(function (cn) {
+          var prev = old[it.u] || {};
+          it.tcn = cn || prev.tcn || "";
+          it.s = prev.s || "";
+          it.scn = prev.scn || "";
+          return step();
+        });
+      }
+      return step().then(function () {
+        DATA.news = list;
+        persist();
+        try { localStorage.setItem(NEWS_KEY, String(Date.now())); } catch (e) { }
+        renderNews();
+        var n2 = document.getElementById("newsNote");
+        if (n2) { n2.textContent = "已更新 " + list.length + " 条（" + new Date().toLocaleTimeString() + "）"; n2.className = "news-note"; }
+      });
+    }).catch(function () {
+      say("更新失败：官方站或翻译接口不可达，稍后再试", true);
+    }).then(function () { refreshingNews = false; });
+  }
+
   function renderNews() {
     var list = DATA.news || [];
     var el = document.getElementById("app");
+    var stale = newsAgeMs() > 30 * 60 * 1000;
     if (!list.length) {
       el.innerHTML = '<div class="news-empty">还没有新闻数据，稍后更新一次即可</div>';
       return;
     }
     el.innerHTML = '<div class="news-bar"><button class="news-back" data-back="1">← 返回卡包</button>' +
-      '<span class="news-ttl">KONAMI 卡牌新闻 <small>机器翻译 · 点开原文</small></span></div>' +
+      '<span class="news-ttl">KONAMI 卡牌新闻</span>' +
+      '<button class="news-refresh" data-news-refresh="1">刷新</button></div>' +
+      '<div class="news-note" id="newsNote"></div>' +
       list.map(function (n) {
         return '<div class="news-item" data-url="' + esc(n.u) + '">' +
           '<div class="news-meta">' + esc(n.d || "") + (n.c ? " · " + esc(n.c) : "") + "</div>" +
@@ -1475,6 +1566,8 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
           (n.t ? '<div class="news-jp">' + esc(n.t) + "</div>" : "") +
           "</div>";
       }).join("");
+  
+    if (stale) setTimeout(function () { if (!refreshingNews) refreshNews(); }, 120);
   }
 
   function route() {
@@ -1540,6 +1633,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       location.hash = lastPackId || "";
       return;
     }
+    if (t.closest("[data-news-refresh]")) { refreshNews(); return; }
     var ln = t.closest("[data-line]");
     if (ln) { applyLine(ln.getAttribute("data-line")); return; }
     var act = t.closest("[data-act]");
