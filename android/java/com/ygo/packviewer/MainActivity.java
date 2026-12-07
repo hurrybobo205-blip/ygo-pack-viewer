@@ -264,6 +264,38 @@ public class MainActivity extends Activity {
             startDiscovery();
         }
 
+        /** 带自定义 UA / Referer 的 GET（KONAMI 官方新闻站需要浏览器 UA）。 */
+        @JavascriptInterface
+        public String fetchHtml(String url, String ua, String referer) {
+            if (url == null || !url.startsWith("https://")) return "";
+            HttpURLConnection c = null;
+            java.io.InputStream in = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(25000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", (ua == null || ua.isEmpty())
+                        ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                        : ua);
+                c.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                c.setRequestProperty("Accept-Language", "ja,zh-CN;q=0.8,en;q=0.6");
+                if (referer != null && !referer.isEmpty()) c.setRequestProperty("Referer", referer);
+                if (c.getResponseCode() != 200) return "";
+                in = c.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                return new String(bos.toByteArray(), "UTF-8");
+            } catch (Exception e) {
+                return "";
+            } finally {
+                try { if (in != null) in.close(); } catch (Exception e) { }
+                if (c != null) c.disconnect();
+            }
+        }
+
         /** 下载 APK 到 App 目录，返回本地路径（失败返回空串）。 */
         @JavascriptInterface
         public String downloadApk(String url) {
