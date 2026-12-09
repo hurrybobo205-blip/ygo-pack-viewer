@@ -1343,7 +1343,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     document.getElementById("appNote").textContent = "";
     document.getElementById("appModal").className = "modal on";
     document.getElementById("appDl").onclick = function () {
-      if (!BRIDGE || !BRIDGE.downloadApk) { openUrl(page); return; }
+      if (!BRIDGE || (!BRIDGE.downloadApkAsync && !BRIDGE.downloadApk)) { openUrl(page); return; }
       var asset = "";
       (appRel && appRel.assets ? appRel.assets : []).forEach(function (a) {
         if (/\.apk$/i.test(a.name)) asset = a.browser_download_url;
@@ -1356,10 +1356,11 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       function tryNext() {
         if (idx >= urls.length) { note.textContent = "下载失败：请到 Release 页面手动下载"; return; }
         var u = urls[idx++];
-        note.textContent = "正在下载（线路 " + idx + "/" + urls.length + "）…";
-        setTimeout(function () {
-          var p = "";
-          try { p = BRIDGE.downloadApk(u) || ""; } catch (e) { p = ""; }
+        var line = "线路 " + idx + "/" + urls.length;
+        note.textContent = "正在下载（" + line + "）…";
+        downloadAsync(u, sha, function (pct) {
+          note.textContent = "正在下载（" + line + "）… " + pct + "%";
+        }).then(function (p) {
           if (!p) { tryNext(); return; }
           note.textContent = "下载完成，正在校验并安装…";
           var ok = false;
@@ -1367,7 +1368,10 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
           if (!ok) {
             note.textContent = sha ? "校验失败或无法安装：请重试，或到 Release 页面手动下载" : "无法自动安装：请允许「安装未知应用」后重试";
           }
-        }, 60);
+        }).catch(function (e) {
+          note.textContent = "（" + line + "）失败：" + (e && e.message ? e.message : "网络错误") + "，换下一条线路…";
+          setTimeout(tryNext, 400);
+        });
       }
       tryNext();
     };
@@ -1506,6 +1510,34 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     delete netCbs[id];
     cb(body || "");
   };
+  var dlSeq = 0, dlCbs = {};
+  window.__dlCb = function (id, st) {
+    var cb = dlCbs[id];
+    if (!cb) return;
+    cb(st || {});
+    if (!st || st.stage === "done" || st.stage === "error") delete dlCbs[id];
+  };
+  function downloadAsync(url, sha, onProgress) {
+    if (!(BRIDGE && BRIDGE.downloadApkAsync)) {
+      // 老版本兜底：同步下载
+      return new Promise(function (resolve) {
+        var p = "";
+        try { p = BRIDGE && BRIDGE.downloadApk ? (BRIDGE.downloadApk(url) || "") : ""; } catch (e) { p = ""; }
+        resolve(p);
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      var id = "d" + (++dlSeq);
+      dlCbs[id] = function (st) {
+        if (st.stage === "progress") { if (onProgress) onProgress(st.pct || 0); return; }
+        if (st.stage === "done") { resolve(st.path || ""); return; }
+        if (st.stage === "error") { reject(new Error(st.err || "下载失败")); }
+      };
+      try { BRIDGE.downloadApkAsync(url, sha || "", id); }
+      catch (e) { delete dlCbs[id]; reject(e); }
+    });
+  }
+
   function netGetAsync(url, referer, ms) {
     if (BRIDGE && BRIDGE.getAsync) {
       return new Promise(function (resolve) {
