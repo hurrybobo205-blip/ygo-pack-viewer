@@ -198,6 +198,11 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
     border-radius: 999px; padding: 5px 13px; font-size: 12px; font-weight: 600; }
   .news-note { padding: 6px 14px; font-size: 11px; color: #9ca3af; }
   .news-note.warn { color: #d97706; }
+
+  .news-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px 0; }
+  .news-seg button { border: 1px solid #dfe4ec; background: #fff; color: #4b5563; border-radius: 10px;
+    padding: 8px 0; font-size: 13px; font-weight: 600; }
+  .news-seg button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
 </style>
 </head>
 <body>
@@ -1463,25 +1468,55 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       "</div>";
   }
 
-  var NEWS_URL = "https://yu-gi-oh.jp/news/";
-  var NEWS_KEY = "ygo.newsAt";
+  var NEWS_SRC = {
+    ocg: {
+      name: "OCG 日文",
+      url: "https://yu-gi-oh.jp/news/",
+      key: "ygo.newsAt",
+      referer: "https://www.yugioh-card.com/japan/"
+    },
+    tcg: {
+      name: "TCG 英文",
+      url: "https://www.yugioh-card.com/en/news/",
+      key: "ygo.newsTcgAt",
+      referer: "https://www.yugioh-card.com/en/"
+    }
+  };
+  var newsTab = "ocg";
   var refreshingNews = false;
 
-  function newsGet(url) {
+  try {
+    var savedTab = localStorage.getItem("ygo.newsTab");
+    if (savedTab === "tcg" || savedTab === "ocg") newsTab = savedTab;
+  } catch (e) { }
+
+  function newsStore() {
+    var raw = DATA.news;
+    if (Array.isArray(raw)) return { ocg: raw, tcg: [] };
+    if (!raw || typeof raw !== "object") return { ocg: [], tcg: [] };
+    return { ocg: raw.ocg || [], tcg: raw.tcg || [] };
+  }
+  function newsList(tab) {
+    return newsStore()[tab || newsTab] || [];
+  }
+  function newsGet(url, referer) {
     if (BRIDGE && BRIDGE.fetchHtml) {
       try {
-        var t = BRIDGE.fetchHtml(url, "", "https://www.yugioh-card.com/japan/");
+        var t = BRIDGE.fetchHtml(url, "", referer || "");
         if (t) return Promise.resolve(t);
       } catch (e) { }
     }
     return proxyGet(url, 20000);
   }
-  function newsAgeMs() {
-    try { return Date.now() - (parseInt(localStorage.getItem(NEWS_KEY) || "0", 10) || 0); } catch (e) { return 1e12; }
+  function newsAgeMs(tab) {
+    try {
+      var key = NEWS_SRC[tab || newsTab].key;
+      return Date.now() - (parseInt(localStorage.getItem(key) || "0", 10) || 0);
+    } catch (e) { return 1e12; }
   }
-  function parseNewsList(html) {
+  function parseOcgNews(html) {
     var out = [], re = /<article>([\s\S]*?)<\/article>/g, m;
-    while ((m = re.exec(html)) && out.length < 12) {
+    while ((m = re.exec(html)) && out.length < 15) {
       var b = m[1];
       var cat = (/<span[^>]*>([^<]+)<\/span>/.exec(b) || [])[1] || "";
       if (cat.trim().toUpperCase() !== "CARD") continue;
@@ -1489,43 +1524,54 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       if (!a) continue;
       var date = (/<time[^>]*>([^<]+)<\/time>/.exec(b) || [])[1] || "";
       var href = a[1];
-      out.push({
-        d: date.trim(), c: "CARD", t: stripTags(a[2]),
-        u: href.indexOf("http") === 0 ? href : "https://yu-gi-oh.jp" + href
-      });
+      out.push({ d: date.trim(), c: "CARD", t: stripTags(a[2]),
+        u: href.indexOf("http") === 0 ? href : "https://yu-gi-oh.jp" + href });
     }
     return out;
   }
-  function translateJa(text) {
-    var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-CN&dt=t&q=" +
-      encodeURIComponent(String(text || "").slice(0, 1800));
+  function parseTcgNews(html) {
+    var out = [], re = /<li class="clear">([\s\S]*?)<\/li>/g, m;
+    while ((m = re.exec(html)) && out.length < 15) {
+      var b = m[1], a = /<h4[\s\S]*?<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(b);
+      if (!a || a[1].indexOf("/news/") < 0) continue;
+      var date = (/<p class="date">([^<]+)<\/p>/.exec(b) || [])[1] || "";
+      out.push({ d: date.trim(), c: "TCG", t: stripTags(a[2]),
+        u: a[1].indexOf("http") === 0 ? a[1] : "https://www.yugioh-card.com" + a[1] });
+    }
+    return out;
+  }
+  function translateText(text, sl) {
+    var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + (sl || "ja") +
+      "&tl=zh-CN&dt=t&q=" + encodeURIComponent(String(text || "").slice(0, 1800));
     return (BRIDGE && BRIDGE.httpGet ? nativeGet(u) : proxyGet(u, 20000)).then(function (raw) {
       var j = JSON.parse(raw), out = "";
       (j[0] || []).forEach(function (seg) { if (seg && seg[0]) out += seg[0]; });
       return out.trim();
     }).catch(function () { return ""; });
   }
-  function refreshNews() {
+  function refreshNews(tab) {
+    tab = tab || newsTab;
     if (refreshingNews) return;
     refreshingNews = true;
+    var src = NEWS_SRC[tab];
     var note = document.getElementById("newsNote");
     function say(t, warn) {
       if (!note) return;
       note.textContent = t;
       note.className = "news-note" + (warn ? " warn" : "");
     }
-    say("正在从 KONAMI 官方站获取新闻…");
-    newsGet(NEWS_URL).then(function (html) {
-      var list = parseNewsList(html || "");
+    say("正在从 " + (tab === "tcg" ? "TCG 官方站" : "KONAMI 官方站") + " 获取新闻…");
+    newsGet(src.url, src.referer).then(function (html) {
+      var list = tab === "tcg" ? parseTcgNews(html || "") : parseOcgNews(html || "");
       if (!list.length) throw new Error("empty");
       var old = {};
-      (DATA.news || []).forEach(function (n) { if (n && n.u) old[n.u] = n; });
+      newsList(tab).forEach(function (n) { if (n && n.u) old[n.u] = n; });
       var i = 0;
       function step() {
         if (i >= list.length) return Promise.resolve();
         var it = list[i++];
         say("正在翻译标题 " + i + "/" + list.length + "…");
-        return translateJa(it.t).then(function (cn) {
+        return translateText(it.t, tab === "tcg" ? "en" : "ja").then(function (cn) {
           var prev = old[it.u] || {};
           it.tcn = cn || prev.tcn || "";
           it.s = prev.s || "";
@@ -1534,40 +1580,47 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
         });
       }
       return step().then(function () {
-        DATA.news = list;
+        var store = newsStore();
+        store[tab] = list;
+        DATA.news = store;
         persist();
-        try { localStorage.setItem(NEWS_KEY, String(Date.now())); } catch (e) { }
+        try { localStorage.setItem(src.key, String(Date.now())); } catch (e) { }
         renderNews();
         var n2 = document.getElementById("newsNote");
-        if (n2) { n2.textContent = "已更新 " + list.length + " 条（" + new Date().toLocaleTimeString() + "）"; n2.className = "news-note"; }
+        if (n2) {
+          n2.textContent = "已更新 " + list.length + " 条（" + new Date().toLocaleTimeString() + "）";
+          n2.className = "news-note";
+        }
       });
     }).catch(function () {
       say("更新失败：官方站或翻译接口不可达，稍后再试", true);
     }).then(function () { refreshingNews = false; });
   }
-
   function renderNews() {
-    var list = DATA.news || [];
+    var list = newsList(newsTab);
     var el = document.getElementById("app");
-    var stale = newsAgeMs() > 30 * 60 * 1000;
+    var stale = newsAgeMs(newsTab) > 30 * 60 * 1000;
+    var tabs = '<div class="news-seg" id="newsSeg">' +
+      '<button data-news-tab="ocg" class="' + (newsTab === "ocg" ? "on" : "") + '">OCG 日文</button>' +
+      '<button data-news-tab="tcg" class="' + (newsTab === "tcg" ? "on" : "") + '">TCG 英文</button></div>';
+    var head = '<div class="news-bar"><button class="news-back" data-back="1">← 返回卡包</button>' +
+      '<span class="news-ttl">' + (newsTab === "tcg" ? "TCG 官方新闻" : "KONAMI 卡牌新闻") + "</span>" +
+      '<button class="news-refresh" data-news-refresh="1">刷新</button></div>' + tabs +
+      '<div class="news-note" id="newsNote"></div>';
     if (!list.length) {
-      el.innerHTML = '<div class="news-empty">还没有新闻数据，稍后更新一次即可</div>';
+      el.innerHTML = head + '<div class="news-empty">还没有 ' + NEWS_SRC[newsTab].name + " 新闻，点「刷新」拉取</div>";
+      if (stale) setTimeout(function () { if (!refreshingNews) refreshNews(newsTab); }, 120);
       return;
     }
-    el.innerHTML = '<div class="news-bar"><button class="news-back" data-back="1">← 返回卡包</button>' +
-      '<span class="news-ttl">KONAMI 卡牌新闻</span>' +
-      '<button class="news-refresh" data-news-refresh="1">刷新</button></div>' +
-      '<div class="news-note" id="newsNote"></div>' +
-      list.map(function (n) {
-        return '<div class="news-item" data-url="' + esc(n.u) + '">' +
-          '<div class="news-meta">' + esc(n.d || "") + (n.c ? " · " + esc(n.c) : "") + "</div>" +
-          '<div class="news-t">' + esc(n.tcn || n.t || "") + "</div>" +
-          (n.scn ? '<div class="news-s">' + esc(n.scn) + "</div>" : "") +
-          (n.t ? '<div class="news-jp">' + esc(n.t) + "</div>" : "") +
-          "</div>";
-      }).join("");
-  
-    if (stale) setTimeout(function () { if (!refreshingNews) refreshNews(); }, 120);
+    el.innerHTML = head + list.map(function (n) {
+      return '<div class="news-item" data-url="' + esc(n.u) + '">' +
+        '<div class="news-meta">' + esc(n.d || "") + (n.c ? " · " + esc(n.c) : "") + "</div>" +
+        '<div class="news-t">' + esc(n.tcn || n.t || "") + "</div>" +
+        (n.scn ? '<div class="news-s">' + esc(n.scn) + "</div>" : "") +
+        (n.t ? '<div class="news-jp">' + esc(n.t) + "</div>" : "") +
+        "</div>";
+    }).join("");
+    if (stale) setTimeout(function () { if (!refreshingNews) refreshNews(newsTab); }, 120);
   }
 
   function route() {
@@ -1633,7 +1686,16 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       location.hash = lastPackId || "";
       return;
     }
-    if (t.closest("[data-news-refresh]")) { refreshNews(); return; }
+    var ntab = t.closest("[data-news-tab]");
+    if (ntab) {
+      var tb = ntab.getAttribute("data-news-tab");
+      if (tb === newsTab) return;
+      newsTab = tb;
+      try { localStorage.setItem("ygo.newsTab", tb); } catch (e) { }
+      renderNews();
+      return;
+    }
+    if (t.closest("[data-news-refresh]")) { refreshNews(newsTab); return; }
     var ln = t.closest("[data-line]");
     if (ln) { applyLine(ln.getAttribute("data-line")); return; }
     var act = t.closest("[data-act]");
