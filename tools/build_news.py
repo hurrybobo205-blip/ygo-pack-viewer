@@ -48,10 +48,13 @@ def get(url, tries=2, timeout=20):
     raise last
 
 
-def translate(text):
-    if not text:
+NO_TRANSLATE = "--no-translate" in __import__("sys").argv
+
+
+def translate(text, sl="ja"):
+    if not text or NO_TRANSLATE:
         return ""
-    key = hashlib.md5(text.encode("utf-8")).hexdigest()
+    key = hashlib.md5((sl + "|" + text).encode("utf-8")).hexdigest()
     cache = {}
     if os.path.exists(CACHE):
         try:
@@ -61,9 +64,9 @@ def translate(text):
     if key in cache:
         return cache[key]
     try:
-        url = ("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-CN&dt=t&q="
-               + urllib.parse.quote(text[:1800]))
-        data = json.loads(get(url, 3))
+        url = ("https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + sl +
+               "&tl=zh-CN&dt=t&q=" + urllib.parse.quote(text[:1800]))
+        data = json.loads(get(url, 1, 8))
         out = "".join(seg[0] for seg in data[0] if seg and seg[0])
         out = out.strip()
         cache[key] = out
@@ -75,14 +78,9 @@ def translate(text):
         return ""
 
 
-def main():
-    force = "--force" in __import__("sys").argv
-    if (not force) and os.path.exists(OUT) and (time.time() - os.path.getmtime(OUT) < 6 * 3600):
-        print("新闻 6 小时内已抓过，跳过")
-        return
-    html = get("https://yu-gi-oh.jp/news/")
+def parse_ocg(html):
     doc = LH.fromstring(html)
-    items = []
+    out = []
     for art in doc.xpath("//article"):
         cats = [x.strip() for x in art.xpath(".//span/text()") if x.strip()]
         dates = [x.strip() for x in art.xpath(".//time/text()") if x.strip()]
@@ -90,38 +88,58 @@ def main():
         titles = [x.strip() for x in art.xpath(".//h3//a/text()") if x.strip()]
         if not links or not titles:
             continue
-        cat = cats[0] if cats else ""
-        if cat != "CARD":
+        if (cats[0] if cats else "") != "CARD":
             continue
-        items.append({"d": dates[0] if dates else "", "c": cat,
-                      "t": titles[0], "u": "https://yu-gi-oh.jp" + links[0]})
-    items = items[:LIMIT]
-    print("CARD 新闻:", len(items), flush=True)
+        out.append({"d": dates[0] if dates else "", "c": "CARD", "t": titles[0],
+                    "u": "https://yu-gi-oh.jp" + links[0]})
+        if len(out) >= LIMIT:
+            break
+    return out
 
+
+def parse_tcg(html):
     out = []
-    for it in items:
-        summary = ""
-        try:
-            _ref = HEADERS["Referer"]
-            HEADERS["Referer"] = "https://yu-gi-oh.jp/news/"
-            HEADERS["Sec-Fetch-Site"] = "same-origin"
-            d = LH.fromstring(get(it["u"], 2, 20))
-            HEADERS["Referer"] = _ref
-            HEADERS["Sec-Fetch-Site"] = "cross-site"
-            txt = re.sub(r"\s+", " ", d.xpath("string(//article)")).strip()
-            txt = txt.replace(it["t"], " ", 1)
-            txt = re.sub(r"^\S*\s*CARD\s*", "", txt)
-            summary = txt.strip()[:260]
-        except Exception as e:
-            print("detail fail:", it["u"], e, flush=True)
-        out.append({
-            "d": it["d"], "c": it["c"], "t": it["t"], "tcn": translate(it["t"]),
-            "s": summary, "scn": translate(summary), "u": it["u"],
-        })
-        print(" ", it["d"], it["t"][:34], "=>", (out[-1]["tcn"] or "")[:34])
+    for m in re.finditer(r'<li class="clear">([\s\S]*?)</li>', html):
+        b = m.group(1)
+        a = re.search(r'<h4[\s\S]*?<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)</a>', b)
+        if not a or "/news/" not in a.group(1):
+            continue
+        d = re.search(r'<p class="date">([^<]+)</p>', b)
+        title = re.sub(r"<[^>]+>", "", a.group(2)).strip()
+        title = re.sub(r"\s+", " ", title)
+        href = a.group(1)
+        out.append({"d": (d.group(1).strip() if d else ""), "c": "TCG", "t": title,
+                    "u": href if href.startswith("http") else "https://www.yugioh-card.com" + href})
+        if len(out) >= LIMIT:
+            break
+    return out
 
-    json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("written", OUT, len(out))
+
+def main():
+    force = "--force" in __import__("sys").argv
+    if (not force) and os.path.exists(OUT) and (time.time() - os.path.getmtime(OUT) < 6 * 3600):
+        print("新闻 6 小时内已抓过，跳过")
+        return
+
+    ocg = parse_ocg(get("https://yu-gi-oh.jp/news/"))
+    print("OCG CARD 新闻:", len(ocg))
+    for it in ocg:
+        it["tcn"] = translate(it["t"], "ja")
+        it["s"] = ""
+        it["scn"] = ""
+        print("  ", it["d"], it["t"][:30], "=>", (it["tcn"] or "")[:26], flush=True)
+
+    tcg = parse_tcg(get("https://www.yugioh-card.com/en/news/"))
+    print("TCG 新闻:", len(tcg))
+    for it in tcg:
+        it["tcn"] = translate(it["t"], "en")
+        it["s"] = ""
+        it["scn"] = ""
+        print("  ", it["d"], it["t"][:30], "=>", (it["tcn"] or "")[:26], flush=True)
+
+    json.dump({"ocg": ocg, "tcg": tcg}, open(OUT, "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+    print("written", OUT, len(ocg), "+", len(tcg))
 
 
 if __name__ == "__main__":
