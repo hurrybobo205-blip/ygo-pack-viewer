@@ -1374,7 +1374,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   }
   function checkAppUpdate(manual) {
     setStatus("数据 " + UPDATED + " · 检查 App 版本…");
-    var get = (BRIDGE && BRIDGE.httpGet) ? nativeGet : proxyGet;
+    var get = netGetAsync;
     var urls = routeUrls(API_BASE);
     var i = 0;
     function next() {
@@ -1499,14 +1499,33 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   function newsList(tab) {
     return newsStore()[tab || newsTab] || [];
   }
-  function newsGet(url, referer) {
-    if (BRIDGE && BRIDGE.fetchHtml) {
-      try {
-        var t = BRIDGE.fetchHtml(url, "", referer || "");
-        if (t) return Promise.resolve(t);
-      } catch (e) { }
+  var netSeq = 0, netCbs = {};
+  window.__netCb = function (id, body) {
+    var cb = netCbs[id];
+    if (!cb) return;
+    delete netCbs[id];
+    cb(body || "");
+  };
+  function netGetAsync(url, referer, ms) {
+    if (BRIDGE && BRIDGE.getAsync) {
+      return new Promise(function (resolve) {
+        var id = "n" + (++netSeq);
+        var done = false;
+        netCbs[id] = function (body) { done = true; resolve(body); };
+        setTimeout(function () {
+          if (done) return;
+          delete netCbs[id];
+          resolve("");
+        }, ms || 25000);
+        try { BRIDGE.getAsync(url, "", referer || "", id); }
+        catch (e) { delete netCbs[id]; resolve(""); }
+      });
     }
-    return proxyGet(url, 20000);
+    return proxyGet(url, ms || 20000);
+  }
+
+  function newsGet(url, referer) {
+    return netGetAsync(url, referer || "", 25000);
   }
   function newsAgeMs(tab) {
     try {
@@ -1543,7 +1562,7 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
   function translateText(text, sl) {
     var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + (sl || "ja") +
       "&tl=zh-CN&dt=t&q=" + encodeURIComponent(String(text || "").slice(0, 1800));
-    return (BRIDGE && BRIDGE.httpGet ? nativeGet(u) : proxyGet(u, 20000)).then(function (raw) {
+    return netGetAsync(u, "", 15000).then(function (raw) {
       var j = JSON.parse(raw), out = "";
       (j[0] || []).forEach(function (seg) { if (seg && seg[0]) out += seg[0]; });
       return out.trim();
@@ -1608,7 +1627,9 @@ h3.sec span{font-weight:400;color:#9aa5b8;font-size:12px}
       '<button class="news-refresh" data-news-refresh="1">刷新</button></div>' + tabs +
       '<div class="news-note" id="newsNote"></div>';
     if (!list.length) {
-      el.innerHTML = head + '<div class="news-empty">还没有 ' + NEWS_SRC[newsTab].name + " 新闻，点「刷新」拉取</div>";
+      el.innerHTML = head + '<div class="news-empty">' +
+        (stale ? "正在获取 " + NEWS_SRC[newsTab].name + " 新闻…" : "还没有 " + NEWS_SRC[newsTab].name + " 新闻，点「刷新」拉取") +
+        "</div>";
       if (stale) setTimeout(function () { if (!refreshingNews) refreshNews(newsTab); }, 120);
       return;
     }
