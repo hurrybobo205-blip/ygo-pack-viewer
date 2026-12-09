@@ -411,6 +411,104 @@ public class MainActivity extends Activity {
             }
         }
 
+        private void emitDl(String id, String stage, int pct, String path, String err) {
+            org.json.JSONObject o = new org.json.JSONObject();
+            try {
+                o.put("stage", stage);
+                o.put("pct", pct);
+                o.put("path", path == null ? "" : path);
+                o.put("err", err == null ? "" : err);
+            } catch (Exception e) {
+                return;
+            }
+            final String js = "window.__dlCb && window.__dlCb("
+                    + org.json.JSONObject.quote(id) + "," + o.toString() + ")";
+            try {
+                web.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try { web.evaluateJavascript(js, null); } catch (Throwable t) { }
+                    }
+                });
+            } catch (Throwable t) { }
+        }
+
+        /** 异步下载 APK：后台线程下载 + 进度回调，不阻塞界面。 */
+        @JavascriptInterface
+        public void downloadApkAsync(String url, String sha256, String cbId) {
+            final String u = url, sha = sha256, id = cbId;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    File dir = getExternalFilesDir(null);
+                    if (dir == null) dir = getFilesDir();
+                    File out = new File(dir, "update.apk");
+                    File tmp = new File(dir, "update.apk.part");
+                    HttpURLConnection c = null;
+                    java.io.InputStream in = null;
+                    java.io.FileOutputStream fos = null;
+                    try {
+                        if (u == null || !u.startsWith("https://")) { emitDl(id, "error", -1, "", "bad url"); return; }
+                        c = (HttpURLConnection) new URL(u).openConnection();
+                        c.setConnectTimeout(15000);
+                        c.setReadTimeout(60000);
+                        c.setInstanceFollowRedirects(true);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0");
+                        c.setRequestProperty("Accept", "application/octet-stream");
+                        int code = c.getResponseCode();
+                        if (code != 200) { emitDl(id, "error", -1, "", "HTTP " + code); return; }
+                        long total = c.getContentLengthLong();
+                        in = c.getInputStream();
+                        fos = new java.io.FileOutputStream(tmp);
+                        byte[] buf = new byte[65536];
+                        long got = 0;
+                        int n, lastPct = -1;
+                        while ((n = in.read(buf)) > 0) {
+                            fos.write(buf, 0, n);
+                            got += n;
+                            if (total > 0) {
+                                int pct = (int) (got * 100 / total);
+                                if (pct / 5 != lastPct / 5) {
+                                    lastPct = pct;
+                                    emitDl(id, "progress", pct, "", "");
+                                }
+                            }
+                        }
+                        fos.flush();
+                        fos.close();
+                        fos = null;
+                        if (got < 100000) { emitDl(id, "error", -1, "", "too small"); return; }
+                        if (sha != null && sha.length() == 64) {
+                            String actual = sha256Of(tmp);
+                            if (!actual.equalsIgnoreCase(sha)) {
+                                tmp.delete();
+                                emitDl(id, "error", -1, "", "sha mismatch");
+                                return;
+                            }
+                        }
+                        if (out.exists() && !out.delete()) { }
+                        if (!tmp.renameTo(out)) {
+                            java.io.FileInputStream fis = new java.io.FileInputStream(tmp);
+                            java.io.FileOutputStream o2 = new java.io.FileOutputStream(out);
+                            byte[] b2 = new byte[65536];
+                            int k;
+                            while ((k = fis.read(b2)) > 0) o2.write(b2, 0, k);
+                            o2.close();
+                            fis.close();
+                            tmp.delete();
+                        }
+                        emitDl(id, "done", 100, out.getAbsolutePath(), "");
+                    } catch (Exception e) {
+                        emitDl(id, "error", -1, "", String.valueOf(e));
+                    } finally {
+                        try { if (fos != null) fos.close(); } catch (Exception e) { }
+                        try { if (in != null) in.close(); } catch (Exception e) { }
+                        if (c != null) c.disconnect();
+                    }
+                }
+            }).start();
+        }
+
         /** 用系统浏览器打开外部链接（新闻原文）。 */
         @JavascriptInterface
         public void openUrl(String url) {
