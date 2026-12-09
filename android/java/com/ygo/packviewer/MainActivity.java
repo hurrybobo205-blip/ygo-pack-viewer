@@ -264,9 +264,36 @@ public class MainActivity extends Activity {
             startDiscovery();
         }
 
+        /** 异步 GET：后台线程抓取，完成后回调 JS 的 window.__netCb(id, body)，不阻塞界面。 */
+        @JavascriptInterface
+        public void getAsync(String url, String ua, String referer, String cbId) {
+            final String u = url, uaS = ua, ref = referer, id = cbId;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String body = fetchHtmlSync(u, uaS, ref);
+                    String js = "window.__netCb && window.__netCb("
+                            + org.json.JSONObject.quote(id) + ","
+                            + org.json.JSONObject.quote(body == null ? "" : body) + ")";
+                    try {
+                        web.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                try { web.evaluateJavascript(js, null); } catch (Throwable t) { }
+                            }
+                        });
+                    } catch (Throwable t) { }
+                }
+            }).start();
+        }
+
         /** 带自定义 UA / Referer 的 GET（KONAMI 官方新闻站需要浏览器 UA）。 */
         @JavascriptInterface
         public String fetchHtml(String url, String ua, String referer) {
+            return fetchHtmlSync(url, ua, referer);
+        }
+
+        private String fetchHtmlSync(String url, String ua, String referer) {
             if (url == null || !url.startsWith("https://")) return "";
             HttpURLConnection c = null;
             java.io.InputStream in = null;
